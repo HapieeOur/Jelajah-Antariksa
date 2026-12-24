@@ -1,4 +1,5 @@
 import { LIMITS, PLANETS, SUN, WORLD } from './config.js';
+import { createAudio } from './audio.js';
 import { createControls } from './controls.js';
 import { createFlightState, stepFlight } from './flight.js';
 import { createHud } from './hud.js';
@@ -18,6 +19,8 @@ const STORAGE_TOAST =
 
 const storage = createStorage();
 let settings = storage.loadPlayerSettings();
+const audio = createAudio();
+audio.setEnabled(settings.soundEnabled);
 
 let ui = null;
 let world = null;
@@ -73,6 +76,7 @@ function applySettingsToDom() {
 
 function applySettingsAndPersist() {
   applySettingsToDom();
+  audio.setEnabled(settings.soundEnabled);
   const result = storage.savePlayerSettings(settings);
   if (!result.persisted) notifyStorageOnce();
 }
@@ -285,6 +289,7 @@ function frame(now) {
   lastFrame = now;
 
   if (mode === 'start') {
+    audio.update({ active: false, speedRatio: 0, boosting: false });
     planets.update(dt);
     ship.updateMenuCamera(world.camera, now / 1000);
     world.render();
@@ -304,6 +309,11 @@ function frame(now) {
       viewport: { width: canvas.clientWidth, height: canvas.clientHeight },
       boosting,
     });
+    audio.update({
+      active: true,
+      speedRatio: Math.min(speed / LIMITS.boostSpeed, 1),
+      boosting,
+    });
     planets.update(dt);
     world.render();
     autosaveAcc += dt;
@@ -314,6 +324,7 @@ function frame(now) {
     return;
   }
 
+  audio.update({ active: false, speedRatio: 0, boosting: false });
   planets.update(dt * 0.35);
   world.render();
 }
@@ -336,7 +347,7 @@ async function boot() {
   ship.setVariant(settings.selectedShip);
   controls = createControls(canvas, {
     onPointerLockLost: handlePointerLockLost,
-    onGesture: () => {},
+    onGesture: () => audio.unlock(),
     onBoostChange: (active) => {
       if (!active) hud?.setBoosting(false);
     },
@@ -368,6 +379,7 @@ const actions = {
   onSettingsChange: (next) => {
     settings = sanitizeSettings(next);
     applySettingsAndPersist();
+    if (settings.soundEnabled) audio.unlock();
   },
   onSelectTarget: (id) => {
     targetId = targetId === id ? null : id;

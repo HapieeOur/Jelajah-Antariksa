@@ -1,6 +1,7 @@
 import { LIMITS, PLANETS, SUN, WORLD } from './config.js';
 import { createControls } from './controls.js';
 import { createFlightState, stepFlight } from './flight.js';
+import { createHud } from './hud.js';
 import { formatKm, surfaceDistance } from './navigation.js';
 import { createPlanets, loadPlanetTextures } from './planets.js';
 import { createScene } from './scene.js';
@@ -9,7 +10,6 @@ import { createStorage, sanitizeSettings } from './storage.js';
 import { createUI } from './ui.js';
 
 const canvas = document.getElementById('scene');
-const hudEl = document.getElementById('hud');
 const touchControlsEl = document.getElementById('touch-controls');
 const COLLISION_BODIES = [SUN, ...PLANETS];
 const STORAGE_TOAST =
@@ -22,6 +22,7 @@ let ui = null;
 let world = null;
 let planets = null;
 let ship = null;
+let hud = null;
 let controls = null;
 let flight = null;
 let mode = 'loading';
@@ -64,7 +65,7 @@ function notifyStorageOnce() {
 function applySettingsToDom() {
   const opacity = String(settings.hudOpacity);
   document.documentElement.style.setProperty('--hud-opacity', opacity);
-  if (hudEl) hudEl.style.opacity = opacity;
+  hud?.setOpacity(settings.hudOpacity);
   ship?.setVariant(settings.selectedShip);
   ui.setSettings(settings);
 }
@@ -87,11 +88,12 @@ function enterStart() {
   infoFromPlay = false;
   targetId = null;
   ui.setTarget(null);
+  hud?.setTarget(null);
   flight = createFlightState();
   ship?.sync(flight);
   ship?.resetCamera();
   controls?.setEnabled(false);
-  hudEl.hidden = true;
+  hud?.setVisible(false);
   touchControlsEl.hidden = true;
   ui.hidePause();
   ui.hideHint();
@@ -115,7 +117,8 @@ function beginPlay(state, { fresh = true } = {}) {
   ui.hideStart();
   ui.hidePause();
   ui.hideHint();
-  hudEl.hidden = false;
+  hud.setVisible(true);
+  hud.setTarget(targetId);
   touchControlsEl.hidden = !controls.isTouch();
   document.activeElement?.blur?.();
   lastFrame = null;
@@ -132,9 +135,9 @@ function beginPlay(state, { fresh = true } = {}) {
 }
 
 function startNew() {
-  beginPlay(createFlightState(), { fresh: true });
   targetId = null;
   ui.setTarget(null);
+  beginPlay(createFlightState(), { fresh: true });
 }
 
 function continueGame() {
@@ -256,7 +259,14 @@ function frame(now) {
     flight = stepFlight(flight, input, dt, COLLISION_BODIES);
     ship.sync(flight);
     const speed = Math.hypot(flight.velocity.x, flight.velocity.y, flight.velocity.z);
-    ship.updateChaseCamera(world.camera, flight, dt, { boosting: input.boost && speed > 1 });
+    const boosting = Boolean(input.boost && speed > 1);
+    ship.updateChaseCamera(world.camera, flight, dt, { boosting });
+    hud.update({
+      flight,
+      camera: world.camera,
+      viewport: { width: canvas.clientWidth, height: canvas.clientHeight },
+      boosting,
+    });
     planets.update(dt);
     world.render();
     autosaveAcc += dt;
@@ -290,7 +300,15 @@ async function boot() {
   controls = createControls(canvas, {
     onPointerLockLost: handlePointerLockLost,
     onGesture: () => {},
+    onBoostChange: (active) => {
+      if (!active) hud?.setBoosting(false);
+    },
   });
+  hud = createHud({
+    onOpenInfo: openInfoFromPlay,
+    projectPlanet: planets.projectPlanet,
+  });
+  hud.setOpacity(settings.hudOpacity);
   ui.hideLoading();
   enterStart();
   if (storage.persistent === false) notifyStorageOnce();
@@ -315,6 +333,7 @@ const actions = {
   onSelectTarget: (id) => {
     targetId = targetId === id ? null : id;
     ui.setTarget(targetId);
+    hud?.setTarget(targetId);
   },
   onInfoClose: () => handleInfoClose(),
 };

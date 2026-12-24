@@ -29,7 +29,11 @@ function zeroInput() {
 
 export function createControls(
   canvas,
-  { onPointerLockLost = () => {}, onGesture = () => {} } = {},
+  {
+    onPointerLockLost = () => {},
+    onGesture = () => {},
+    onBoostChange = () => {},
+  } = {},
 ) {
   const touch = detectTouch();
   document.documentElement.classList.toggle('touch-mode', touch);
@@ -54,10 +58,22 @@ export function createControls(
     }
   };
 
+  const isBoostActive = () => keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const isBoostKey = (code) => code === 'ShiftLeft' || code === 'ShiftRight';
+
+  const notifyBoost = () => {
+    try {
+      onBoostChange(isBoostActive());
+    } catch {
+      // Callback boost tidak boleh menghentikan input.
+    }
+  };
+
   const reset = () => {
     keys.clear();
     pendingYaw = 0;
     pendingPitch = 0;
+    notifyBoost();
   };
 
   const requestPointerLock = () => {
@@ -86,6 +102,7 @@ export function createControls(
     if (!enabled || event.repeat) return;
     if (isTextInput(event.target)) return;
     keys.add(event.code);
+    if (isBoostKey(event.code)) notifyBoost();
     if (event.code === 'Space' || ARROW_CODES.has(event.code)) {
       event.preventDefault();
     }
@@ -93,6 +110,7 @@ export function createControls(
 
   const onKeyUp = (event) => {
     keys.delete(event.code);
+    if (isBoostKey(event.code)) notifyBoost();
   };
 
   const onPointerDown = () => {
@@ -160,7 +178,7 @@ export function createControls(
       pendingYaw + (held('ArrowLeft') - held('ArrowRight')) * LIMITS.turnSpeed * seconds;
     const pitchDelta =
       pendingPitch + (held('ArrowUp') - held('ArrowDown')) * LIMITS.turnSpeed * seconds;
-    const boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    const boost = isBoostActive();
     pendingYaw = 0;
     pendingPitch = 0;
     return { forward, strafe, vertical, yawDelta, pitchDelta, boost };

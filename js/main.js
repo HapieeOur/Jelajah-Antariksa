@@ -1,15 +1,39 @@
-import { LIMITS, WORLD } from './config.js';
+import { LIMITS, PLANETS, SUN, WORLD } from './config.js';
+import { createControls } from './controls.js';
+import { createFlightState, stepFlight } from './flight.js';
+import { formatKm, surfaceDistance } from './navigation.js';
 import { createPlanets, loadPlanetTextures } from './planets.js';
 import { createScene } from './scene.js';
+import { createShip } from './ship.js';
+import { createStorage, sanitizeSettings } from './storage.js';
+import { createUI } from './ui.js';
 
 const canvas = document.getElementById('scene');
-const loadingScreen = document.getElementById('loading-screen');
-const loadingBar = document.getElementById('loading-bar');
-const loadingProgress = document.getElementById('loading-progress');
-const startScreen = document.getElementById('start-screen');
+const hudEl = document.getElementById('hud');
+const touchControlsEl = document.getElementById('touch-controls');
+const COLLISION_BODIES = [SUN, ...PLANETS];
+const STORAGE_TOAST =
+  'Penyimpanan lokal tidak tersedia. Progres hanya disimpan selama tab ini terbuka.';
 
+const storage = createStorage();
+let settings = storage.loadPlayerSettings();
+
+let ui = null;
 let world = null;
-let created = null;
+let planets = null;
+let ship = null;
+let controls = null;
+let flight = null;
+let mode = 'loading';
+let blocked = false;
+let targetId = null;
+let infoFromPlay = false;
+let hintShown = false;
+let lastFrame = null;
+let autosaveAcc = 0;
+let storageToastShown = false;
+let hasSave = false;
+let lastSaved = null;
 
 function hasWebGL() {
   try {
@@ -23,10 +47,228 @@ function hasWebGL() {
   }
 }
 
-function setProgress(fraction) {
-  const percent = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
-  loadingBar.style.width = `${percent}%`;
-  loadingProgress?.setAttribute('aria-valuenow', String(percent));
+function buildPlanetRows(position) {
+  return PLANETS.map((planet) => ({
+    id: planet.id,
+    name: planet.name,
+    distanceText: formatKm(surfaceDistance(position, planet), 0),
+  }));
+}
+
+function notifyStorageOnce() {
+  if (storageToastShown) return;
+  storageToastShown = true;
+  ui.toast(STORAGE_TOAST);
+}
+
+function applySettingsToDom() {
+  const opacity = String(settings.hudOpacity);
+  document.documentElement.style.setProperty('--hud-opacity', opacity);
+  if (hudEl) hudEl.style.opacity = opacity;
+  ship?.setVariant(settings.selectedShip);
+  ui.setSettings(settings);
+}
+
+function applySettingsAndPersist() {
+  applySettingsToDom();
+  const result = storage.savePlayerSettings(settings);
+  if (!result.persisted) notifyStorageOnce();
+}
+
+function refreshSave() {
+  const saved = storage.loadGameState();
+  hasSave = Boolean(saved);
+  lastSaved = saved?.lastSaved ?? null;
+}
+
+function enterStart() {
+  mode = 'start';
+  blocked = false;
+  infoFromPlay = false;
+  targetId = null;
+  ui.setTarget(null);
+  flight = createFlightState();
+  ship?.sync(flight);
+  ship?.resetCamera();
+  controls?.setEnabled(false);
+  hudEl.hidden = true;
+  touchControlsEl.hidden = true;
+  ui.hidePause();
+  ui.hideHint();
+  ui.closeInfo();
+  ui.closeConfirm();
+  ui.closeSettings();
+  refreshSave();
+  ui.showStart({ hasSave, lastSaved, settings });
+  ui.setSettings(settings);
+}
+
+function beginPlay(state, { fresh = true } = {}) {
+  flight = state;
+  mode = 'playing';
+  blocked = false;
+  infoFromPlay = false;
+  controls.setEnabled(true);
+  controls.reset();
+  ship.sync(flight);
+  ship.resetCamera();
+  ui.hideStart();
+  ui.hidePause();
+  ui.hideHint();
+  hudEl.hidden = false;
+  touchControlsEl.hidden = !controls.isTouch();
+  document.activeElement?.blur?.();
+  lastFrame = null;
+  autosaveAcc = 0;
+  if (!hintShown) {
+    const touchHint =
+      'Joystick kiri bergerak · joystick kanan mengarahkan · Naik/Turun mengatur ketinggian';
+    const desktopHint =
+      'W A S D bergerak · Spasi naik · C turun · Shift boost · Mouse mengarahkan · Esc jeda';
+    ui.showHint(controls.isTouch() ? touchHint : desktopHint);
+    hintShown = true;
+  }
+  void fresh;
+}
+
+function startNew() {
+  beginPlay(createFlightState(), { fresh: true });
+  targetId = null;
+  ui.setTarget(null);
+}
+
+function continueGame() {
+  const saved = storage.loadGameState();
+  if (!saved) {
+    startNew();
+    return;
+  }
+  const state = createFlightState(saved.position, saved.rotation.y, saved.rotation.x);
+  beginPlay(state, { fresh: false });
+}
+
+function saveSnapshot() {
+  if (!flight) return null;
+  const result = storage.saveGameState({
+    position: flight.position,
+    rotation: { x: flight.pitch, y: flight.yaw, z: 0 },
+  });
+  if (!result.persisted) notifyStorageOnce();
+  return result.state;
+}
+
+function pauseGame() {
+  if (mode !== 'playing' || blocked) return;
+  mode = 'paused';
+  flight = { ...flight, velocity: { x: 0, y: 0, z: 0 } };
+  controls.setEnabled(false);
+  ui.hideHint();
+  saveSnapshot();
+  ui.showPause({ rows: buildPlanetRows(flight.position), targetId, settings });
+}
+
+function resumeGame() {
+  if (mode !== 'paused' || blocked) return;
+  ui.hidePause();
+  mode = 'playing';
+  flight = { ...flight, velocity: { x: 0, y: 0, z: 0 } };
+  controls.setEnabled(true);
+  ship.resetCamera();
+  lastFrame = null;
+  autosaveAcc = 0;
+}
+
+function restartRun() {
+  flight = createFlightState();
+  targetId = null;
+  ui.setTarget(null);
+  saveSnapshot();
+  ui.hidePause();
+  beginPlay(flight, { fresh: false });
+}
+
+function openInfoFromPlay(planetId) {
+  if (mode !== 'playing' || blocked) return;
+  blocked = true;
+  infoFromPlay = true;
+  flight = { ...flight, velocity: { x: 0, y: 0, z: 0 } };
+  controls.setEnabled(false);
+  ui.openInfo(planetId);
+}
+
+function handleInfoClose() {
+  if (!infoFromPlay) return;
+  infoFromPlay = false;
+  blocked = false;
+  if (mode === 'playing') {
+    controls.setEnabled(true);
+    ship.resetCamera();
+    lastFrame = null;
+    autosaveAcc = 0;
+  }
+}
+
+function handlePointerLockLost() {
+  if (mode === 'playing' && !blocked) pauseGame();
+}
+
+function onGlobalKeyDown(event) {
+  if (event.code !== 'Escape' || event.repeat) return;
+  if (ui.handleEscape()) {
+    event.preventDefault();
+    return;
+  }
+  if (mode === 'playing' && !blocked) {
+    event.preventDefault();
+    pauseGame();
+  } else if (mode === 'paused' && !blocked) {
+    event.preventDefault();
+    resumeGame();
+  }
+}
+
+function onVisibilityChange() {
+  if (!document.hidden) return;
+  controls?.reset();
+  if (mode === 'playing') saveSnapshot();
+}
+
+function saveOnLeave() {
+  if (flight && (mode === 'playing' || mode === 'paused')) saveSnapshot();
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!world || !controls || !planets || !ship) return;
+  const rawDt = lastFrame == null ? 0 : Math.max(0, (now - lastFrame) / 1000);
+  const dt = Math.min(rawDt, LIMITS.deltaClamp);
+  lastFrame = now;
+
+  if (mode === 'start') {
+    planets.update(dt);
+    ship.updateMenuCamera(world.camera, now / 1000);
+    world.render();
+    return;
+  }
+
+  if (mode === 'playing' && !blocked && flight) {
+    const input = controls.getInput(dt);
+    flight = stepFlight(flight, input, dt, COLLISION_BODIES);
+    ship.sync(flight);
+    const speed = Math.hypot(flight.velocity.x, flight.velocity.y, flight.velocity.z);
+    ship.updateChaseCamera(world.camera, flight, dt, { boosting: input.boost && speed > 1 });
+    planets.update(dt);
+    world.render();
+    autosaveAcc += dt;
+    if (autosaveAcc >= LIMITS.autosaveMs / 1000) {
+      autosaveAcc = 0;
+      saveSnapshot();
+    }
+    return;
+  }
+
+  planets.update(dt * 0.35);
+  world.render();
 }
 
 async function boot() {
@@ -34,41 +276,56 @@ async function boot() {
     window.__showBootError('webgl');
     return;
   }
-
-  setProgress(0);
-  const textures = await loadPlanetTextures({ onProgress: setProgress });
-
+  ui.showLoadingProgress(0);
+  const textures = await loadPlanetTextures({ onProgress: ui.showLoadingProgress });
   try {
     world = createScene(canvas, textures);
-    created = createPlanets(world.scene, textures);
   } catch {
     window.__showBootError('webgl');
     return;
   }
-
-  loadingScreen.hidden = true;
-  startScreen.hidden = false;
-
-  let last = null;
-  const frame = (time) => {
-    const elapsed = time / 1000;
-    const dt = last === null ? 0 : Math.min((time - last) / 1000, LIMITS.deltaClamp);
-    last = time;
-
-    const { spawn } = WORLD;
-    world.camera.position.set(
-      spawn.x + Math.sin(elapsed * 0.16) * 24,
-      spawn.y + 7,
-      spawn.z + Math.cos(elapsed * 0.16) * 24,
-    );
-    world.camera.lookAt(spawn.x, spawn.y, spawn.z);
-
-    created.update(dt);
-    world.render();
-    requestAnimationFrame(frame);
-  };
+  planets = createPlanets(world.scene, textures);
+  ship = createShip(world.scene);
+  ship.setVariant(settings.selectedShip);
+  controls = createControls(canvas, {
+    onPointerLockLost: handlePointerLockLost,
+    onGesture: () => {},
+  });
+  ui.hideLoading();
+  enterStart();
+  if (storage.persistent === false) notifyStorageOnce();
   requestAnimationFrame(frame);
 }
+
+const actions = {
+  onNewGame: () => startNew(),
+  onContinue: () => continueGame(),
+  onResume: () => resumeGame(),
+  onRestart: () => restartRun(),
+  onBackToMenu: () => enterStart(),
+  onPause: () => pauseGame(),
+  onSelectShip: (id) => {
+    settings = sanitizeSettings({ ...settings, selectedShip: id });
+    applySettingsAndPersist();
+  },
+  onSettingsChange: (next) => {
+    settings = sanitizeSettings(next);
+    applySettingsAndPersist();
+  },
+  onSelectTarget: (id) => {
+    targetId = targetId === id ? null : id;
+    ui.setTarget(targetId);
+  },
+  onInfoClose: () => handleInfoClose(),
+};
+
+ui = createUI(actions);
+applySettingsToDom();
+window.addEventListener('keydown', onGlobalKeyDown);
+document.addEventListener('visibilitychange', onVisibilityChange);
+window.addEventListener('pagehide', saveOnLeave);
+window.addEventListener('beforeunload', saveOnLeave);
+window.addEventListener('blur', () => controls?.reset());
 
 boot().catch(() => {
   window.__showBootError('cdn');

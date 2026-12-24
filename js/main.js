@@ -11,6 +11,7 @@ import { createUI } from './ui.js';
 
 const canvas = document.getElementById('scene');
 const touchControlsEl = document.getElementById('touch-controls');
+const pauseButton = document.getElementById('pause-button');
 const COLLISION_BODIES = [SUN, ...PLANETS];
 const STORAGE_TOAST =
   'Penyimpanan lokal tidak tersedia. Progres hanya disimpan selama tab ini terbuka.';
@@ -82,6 +83,29 @@ function refreshSave() {
   lastSaved = saved?.lastSaved ?? null;
 }
 
+function isPortraitViewport() {
+  try {
+    return window.matchMedia('(orientation: portrait)').matches;
+  } catch {
+    return window.innerHeight > window.innerWidth;
+  }
+}
+
+function syncPlayChrome() {
+  const playing = mode === 'playing';
+  touchControlsEl.hidden = !(controls?.isTouch() && playing && !blocked);
+  if (pauseButton) pauseButton.hidden = !(playing && !blocked);
+}
+
+function updateOrientation() {
+  if (!controls) return;
+  const blockedPortrait = Boolean(controls.isTouch() && isPortraitViewport());
+  ui?.setRotateOverlay(blockedPortrait);
+  if (blockedPortrait && mode === 'playing' && !blocked) {
+    pauseGame();
+  }
+}
+
 function enterStart() {
   mode = 'start';
   blocked = false;
@@ -94,7 +118,7 @@ function enterStart() {
   ship?.resetCamera();
   controls?.setEnabled(false);
   hud?.setVisible(false);
-  touchControlsEl.hidden = true;
+  syncPlayChrome();
   ui.hidePause();
   ui.hideHint();
   ui.closeInfo();
@@ -119,7 +143,7 @@ function beginPlay(state, { fresh = true } = {}) {
   ui.hideHint();
   hud.setVisible(true);
   hud.setTarget(targetId);
-  touchControlsEl.hidden = !controls.isTouch();
+  syncPlayChrome();
   document.activeElement?.blur?.();
   lastFrame = null;
   autosaveAcc = 0;
@@ -131,6 +155,7 @@ function beginPlay(state, { fresh = true } = {}) {
     ui.showHint(controls.isTouch() ? touchHint : desktopHint);
     hintShown = true;
   }
+  updateOrientation();
   void fresh;
 }
 
@@ -165,6 +190,8 @@ function pauseGame() {
   mode = 'paused';
   flight = { ...flight, velocity: { x: 0, y: 0, z: 0 } };
   controls.setEnabled(false);
+  syncPlayChrome();
+  hud?.setBoosting(false);
   ui.hideHint();
   saveSnapshot();
   ui.showPause({ rows: buildPlanetRows(flight.position), targetId, settings });
@@ -172,10 +199,16 @@ function pauseGame() {
 
 function resumeGame() {
   if (mode !== 'paused' || blocked) return;
+  if (controls?.isTouch() && isPortraitViewport()) {
+    updateOrientation();
+    return;
+  }
   ui.hidePause();
   mode = 'playing';
+  blocked = false;
   flight = { ...flight, velocity: { x: 0, y: 0, z: 0 } };
   controls.setEnabled(true);
+  syncPlayChrome();
   ship.resetCamera();
   lastFrame = null;
   autosaveAcc = 0;
@@ -196,6 +229,8 @@ function openInfoFromPlay(planetId) {
   infoFromPlay = true;
   flight = { ...flight, velocity: { x: 0, y: 0, z: 0 } };
   controls.setEnabled(false);
+  syncPlayChrome();
+  hud?.setBoosting(false);
   ui.openInfo(planetId);
 }
 
@@ -209,6 +244,8 @@ function handleInfoClose() {
     lastFrame = null;
     autosaveAcc = 0;
   }
+  syncPlayChrome();
+  updateOrientation();
 }
 
 function handlePointerLockLost() {
@@ -309,8 +346,10 @@ async function boot() {
     projectPlanet: planets.projectPlanet,
   });
   hud.setOpacity(settings.hudOpacity);
+  updateOrientation();
   ui.hideLoading();
   enterStart();
+  updateOrientation();
   if (storage.persistent === false) notifyStorageOnce();
   requestAnimationFrame(frame);
 }
@@ -345,6 +384,18 @@ document.addEventListener('visibilitychange', onVisibilityChange);
 window.addEventListener('pagehide', saveOnLeave);
 window.addEventListener('beforeunload', saveOnLeave);
 window.addEventListener('blur', () => controls?.reset());
+window.addEventListener('resize', updateOrientation);
+window.addEventListener('orientationchange', updateOrientation);
+try {
+  const portraitQuery = window.matchMedia('(orientation: portrait)');
+  if (typeof portraitQuery.addEventListener === 'function') {
+    portraitQuery.addEventListener('change', updateOrientation);
+  } else if (typeof portraitQuery.addListener === 'function') {
+    portraitQuery.addListener(updateOrientation);
+  }
+} catch {
+  // MatchMedia tidak tersedia; resize tetap memicu pemeriksaan orientasi.
+}
 
 boot().catch(() => {
   window.__showBootError('cdn');

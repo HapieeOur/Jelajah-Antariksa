@@ -335,7 +335,14 @@ async function boot() {
     return;
   }
   ui.showLoadingProgress(0);
-  const textures = await loadPlanetTextures({ onProgress: ui.showLoadingProgress });
+  const navNow =
+    typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : 0;
+  const textures = await loadPlanetTextures({
+    onProgress: ui.showLoadingProgress,
+    timeoutMs: Math.max(0, LIMITS.loadingTimeoutMs - navNow),
+  });
   try {
     world = createScene(canvas, textures);
   } catch {

@@ -1,10 +1,10 @@
-# Kredit & Atribusi — Jelajah Antariksa
+# Kredit dan Atribusi Jelajah Antariksa
 
 Semua aset dan data di proyek ini berasal dari sumber terbuka berikut. Halaman ini mencantumkan atribusi yang diwajibkan lisensi serta tautan sumber untuk verifikasi.
 
 ## Tekstur
 
-- **Sumber:** [Solar System Scope — Textures](https://www.solarsystemscope.com/textures/)
+- **Sumber:** [Solar System Scope: Textures](https://www.solarsystemscope.com/textures/)
 - **Penulis:** Solar System Scope
 - **Lisensi:** [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - **Perubahan:** Diperkecil ke 1024×512 (cincin 1024×63) dan dikompresi ulang ke JPEG kualitas 82. Cincin Saturnus dipertahankan sebagai PNG dengan kanal alfa.

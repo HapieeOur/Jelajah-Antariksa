@@ -258,7 +258,7 @@ test('landscape 844x390: mulai, kontrol sentuh, ukuran target, dan tanpa overflo
         result[id] = { width: rect.width, height: rect.height };
       }
       return result;
-    }, ['joystick-left', 'joystick-right', 'btn-up', 'btn-down', 'btn-boost', 'pause-button']);
+    }, ['joystick-left', 'joystick-right', 'btn-up', 'btn-down', 'btn-boost', 'pause-button', 'hint-dismiss']);
     for (const [id, size] of Object.entries(sizes)) {
       assert.ok(size.width >= 48, `${id} lebar ${size.width} >= 48`);
       assert.ok(size.height >= 48, `${id} tinggi ${size.height} >= 48`);
@@ -509,6 +509,10 @@ test('tidak ada tumpang tindih HUD/kontrol dan panel dapat di-scroll pada 844x39
         });
         assert.ok(settingsMetrics.scrollWidth <= settingsMetrics.clientWidth + 1);
         assert.ok(settingsMetrics.rect.left >= 0 && settingsMetrics.rect.right <= width + 1);
+        const rangeHeight = await page
+          .locator('#setting-hud-opacity')
+          .evaluate((el) => el.getBoundingClientRect().height);
+        assert.ok(rangeHeight >= 44, `${label}: slider opasitas tinggi ${rangeHeight} >= 44`);
         await page.locator('#settings-close').click();
         await page.waitForSelector('#settings-panel', { state: 'hidden' });
         assert.equal(await page.locator('#pause-menu').isVisible(), true);

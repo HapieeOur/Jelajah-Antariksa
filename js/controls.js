@@ -4,8 +4,7 @@ const ARROW_CODES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
 
 function detectTouch() {
   try {
-    const coarse = window.matchMedia('(pointer: coarse)').matches;
-    return coarse || navigator.maxTouchPoints > 0;
+    return window.matchMedia('(pointer: coarse)').matches;
   } catch {
     return (navigator.maxTouchPoints || 0) > 0;
   }
@@ -65,7 +64,6 @@ export function createControls(
   let pendingPitch = 0;
   let locked = false;
   let hadLock = false;
-  let gestureFired = false;
 
   const touchListeners = [];
   const addTouchListener = (target, type, handler) => {
@@ -76,8 +74,6 @@ export function createControls(
   const isPointerLocked = () => document.pointerLockElement === canvas;
 
   const fireGesture = () => {
-    if (gestureFired) return;
-    gestureFired = true;
     try {
       onGesture();
     } catch {
@@ -265,7 +261,7 @@ export function createControls(
   };
 
   const onKeyDown = (event) => {
-    fireGesture();
+    if (!event.repeat) fireGesture();
     if (!enabled || event.repeat) return;
     if (isTextInput(event.target)) return;
     keys.add(event.code);

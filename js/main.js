@@ -104,10 +104,10 @@ function syncPlayChrome() {
 function updateOrientation() {
   if (!controls) return;
   const blockedPortrait = Boolean(controls.isTouch() && isPortraitViewport());
-  ui?.setRotateOverlay(blockedPortrait);
   if (blockedPortrait && mode === 'playing' && !blocked) {
     pauseGame();
   }
+  ui?.setRotateOverlay(blockedPortrait);
 }
 
 function enterStart() {
@@ -133,7 +133,7 @@ function enterStart() {
   ui.setSettings(settings);
 }
 
-function beginPlay(state, { fresh = true } = {}) {
+function beginPlay(state) {
   flight = state;
   mode = 'playing';
   blocked = false;
@@ -160,13 +160,12 @@ function beginPlay(state, { fresh = true } = {}) {
     hintShown = true;
   }
   updateOrientation();
-  void fresh;
 }
 
 function startNew() {
   targetId = null;
   ui.setTarget(null);
-  beginPlay(createFlightState(), { fresh: true });
+  beginPlay(createFlightState());
 }
 
 function continueGame() {
@@ -176,7 +175,7 @@ function continueGame() {
     return;
   }
   const state = createFlightState(saved.position, saved.rotation.y, saved.rotation.x);
-  beginPlay(state, { fresh: false });
+  beginPlay(state);
 }
 
 function saveSnapshot() {
@@ -224,7 +223,7 @@ function restartRun() {
   ui.setTarget(null);
   saveSnapshot();
   ui.hidePause();
-  beginPlay(flight, { fresh: false });
+  beginPlay(flight);
 }
 
 function openInfoFromPlay(planetId) {

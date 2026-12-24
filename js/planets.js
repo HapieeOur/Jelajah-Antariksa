@@ -21,6 +21,7 @@ export async function loadPlanetTextures({
   const loader = new THREE.TextureLoader();
   const textures = new Map();
   let settled = 0;
+  let timedOut = false;
 
   const all = Promise.all(
     TEXTURE_FILES.map(async (file) => {
@@ -28,12 +29,17 @@ export async function loadPlanetTextures({
         const texture = await loader.loadAsync(
           new URL(`../assets/textures/${file}`, import.meta.url).href,
         );
+        if (timedOut) {
+          texture.dispose?.();
+          return;
+        }
         texture.colorSpace = THREE.SRGBColorSpace;
         texture.wrapS = THREE.RepeatWrapping;
         textures.set(file, texture);
       } catch {
         // Tekstur yang gagal dimuat memakai material fallback berwarna.
       }
+      if (timedOut) return;
       settled += 1;
       try {
         onProgress(settled / TEXTURE_FILES.length);
@@ -50,6 +56,8 @@ export async function loadPlanetTextures({
 
   await Promise.race([all, timeout]);
   clearTimeout(timerId);
+  // Tandai timeout setelah race: hasil yang tiba terlambat dibuang dan dibuang sumber dayanya.
+  if (settled < TEXTURE_FILES.length) timedOut = true;
   return textures;
 }
 

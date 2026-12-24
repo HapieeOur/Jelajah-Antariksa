@@ -27,9 +27,29 @@ function isValidVector(vector) {
   return isRecord(vector) && isFiniteNumber(vector.x) && isFiniteNumber(vector.y) && isFiniteNumber(vector.z);
 }
 
+const MAX_SAVED_COORDINATE = 100000;
+const PITCH_EPSILON = 0.001;
+
+function isPlausiblePosition(vector) {
+  return (
+    isValidVector(vector) &&
+    Math.abs(vector.x) <= MAX_SAVED_COORDINATE &&
+    Math.abs(vector.y) <= MAX_SAVED_COORDINATE &&
+    Math.abs(vector.z) <= MAX_SAVED_COORDINATE
+  );
+}
+
+function isPlausibleRotation(vector) {
+  return (
+    isValidVector(vector) &&
+    Math.abs(vector.x) <= LIMITS.pitchLimit + PITCH_EPSILON &&
+    vector.z === 0
+  );
+}
+
 export function validateGameState(value) {
   if (!isRecord(value)) return null;
-  if (!isValidVector(value.position) || !isValidVector(value.rotation)) return null;
+  if (!isPlausiblePosition(value.position) || !isPlausibleRotation(value.rotation)) return null;
   if (typeof value.lastSaved !== 'string' || value.lastSaved.length === 0) return null;
   if (!Number.isFinite(Date.parse(value.lastSaved))) return null;
 

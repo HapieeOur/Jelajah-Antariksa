@@ -40,6 +40,8 @@ Browser yang dituju: Chrome/Edge/Firefox/Safari modern dengan WebGL. Jika WebGL 
 - Tombol **Boost**: kecepatan penuh
 - Orientasi portrait menampilkan overlay "Putar perangkat" dan menjeda permainan sampai perangkat diputar kembali
 
+Mode kontrol dipilih dari jenis pointer utama: pointer kasar (`pointer: coarse`) memakai kontrol sentuh, sedangkan laptop layar sentuh dengan mouse atau trackpad memakai kontrol desktop dan pointer lock.
+
 Di menu jeda tersedia daftar delapan planet beserta jaraknya, tombol **Jadikan Tujuan** / **Batalkan Tujuan**, dan tombol **Info**. Planet terdekat juga bisa dibuka infonya lewat chip di HUD.
 
 ## Simpan Otomatis dan Penyimpanan Lokal

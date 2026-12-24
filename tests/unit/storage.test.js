@@ -101,6 +101,10 @@ test('validateGameState menolak bentuk dan angka yang tidak valid', () => {
     { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0 }, lastSaved: ISO },
     { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, lastSaved: 'bukan tanggal' },
     { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } },
+    { position: { x: 1e300, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, lastSaved: ISO },
+    { position: { x: 0, y: -100001, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, lastSaved: ISO },
+    { position: { x: 0, y: 0, z: 0 }, rotation: { x: 1.5, y: 0, z: 0 }, lastSaved: ISO },
+    { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0.2 }, lastSaved: ISO },
   ];
   for (const value of invalid) {
     assert.equal(validateGameState(value), null, JSON.stringify(value));

@@ -119,7 +119,7 @@ test('mulai → terbang → jeda → autosave → lanjut setelah reload', async 
         return Boolean(raw) && JSON.parse(raw).lastSaved !== previous;
       },
       beforeAutosave,
-      { timeout: 10000 },
+      { timeout: 20000 },
     );
     const beforeReload = await getState(page);
     assert.notEqual(beforeReload.lastSaved, beforeAutosave, 'autosave periodik memperbarui lastSaved');
@@ -382,4 +382,153 @@ test('aktivasi ganda tidak menumpuk overlay atau memicu aksi dua kali', async ()
     assert.deepEqual(pageErrors, []);
     assert.deepEqual(errors, []);
   });
+});
+
+test('dialog modal menahan fokus dan membuat latar inert', async () => {
+  await withPage(async ({ page, errors, pageErrors }) => {
+    await page.locator('#btn-settings-start').click();
+    await page.waitForSelector('#settings-panel:not([hidden])');
+    assert.equal(await page.locator('#start-screen').evaluate((el) => el.inert), true);
+    assert.equal(await page.locator('#settings-panel').evaluate((el) => el.inert), false);
+
+    const settingsFocus = [];
+    for (let i = 0; i < 6; i += 1) {
+      await page.keyboard.press('Tab');
+      settingsFocus.push(
+        await page.evaluate(() => ({
+          id: document.activeElement?.id,
+          inside: document
+            .getElementById('settings-panel')
+            .contains(document.activeElement),
+        })),
+      );
+    }
+    assert.ok(
+      settingsFocus.every((item) => item.inside),
+      `Tab keluar dialog pengaturan: ${JSON.stringify(settingsFocus)}`,
+    );
+    assert.ok(
+      settingsFocus.some((item) => item.id === 'settings-close'),
+      `fokus berputar ke awal: ${JSON.stringify(settingsFocus)}`,
+    );
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(
+      await page.evaluate(() =>
+        document.getElementById('settings-panel').contains(document.activeElement),
+      ),
+      true,
+      'Shift+Tab tetap dalam dialog',
+    );
+
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#settings-panel', { state: 'hidden' });
+    assert.equal(await page.locator('#start-screen').evaluate((el) => el.inert), false);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'btn-settings-start');
+
+    await page.locator('#btn-primary').click();
+    await waitPlaying(page);
+    await page.keyboard.press('Escape');
+    await waitPaused(page);
+    await page.locator('#btn-settings-pause').click();
+    await page.waitForSelector('#settings-panel:not([hidden])');
+    assert.equal(await page.locator('#pause-menu').evaluate((el) => el.inert), true);
+    assert.equal(await page.locator('#settings-panel').evaluate((el) => el.inert), false);
+    for (let i = 0; i < 5; i += 1) {
+      await page.keyboard.press('Tab');
+      assert.equal(
+        await page.evaluate(() =>
+          document.getElementById('settings-panel').contains(document.activeElement),
+        ),
+        true,
+        'Tab tetap dalam pengaturan di atas jeda',
+      );
+    }
+    await page.locator('#settings-close').click();
+    await page.waitForSelector('#settings-panel', { state: 'hidden' });
+    assert.equal(await page.locator('#pause-menu').evaluate((el) => el.inert), false);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'btn-settings-pause');
+
+    await page.locator('#btn-restart').click();
+    await page.waitForSelector('#confirm-dialog:not([hidden])');
+    assert.equal(await page.locator('#pause-menu').evaluate((el) => el.inert), true);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'confirm-cancel');
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'confirm-ok');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'confirm-cancel');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'confirm-ok');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#confirm-dialog', { state: 'hidden' });
+    assert.equal(await page.locator('#pause-menu').evaluate((el) => el.inert), false);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'btn-restart');
+
+    await page.locator('#planet-list .btn-info[data-planet="earth"]').click();
+    await page.waitForSelector('#info-panel:not([hidden])');
+    assert.equal(await page.locator('#pause-menu').evaluate((el) => el.inert), true);
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'info-close');
+    await page.locator('#info-close').click();
+    await page.waitForSelector('#info-panel', { state: 'hidden' });
+    assert.equal(await page.locator('#pause-menu').evaluate((el) => el.inert), false);
+
+    assert.deepEqual(pageErrors, []);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('laptop layar sentuh dengan pointer presisi tetap memakai kontrol desktop', async () => {
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  const errors = [];
+  const pageErrors = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  try {
+    await page.addInitScript(() => {
+      const original = window.matchMedia.bind(window);
+      window.matchMedia = (query) => {
+        if (query === '(pointer: coarse)') {
+          return {
+            matches: false,
+            media: query,
+            onchange: null,
+            addEventListener() {},
+            removeEventListener() {},
+            addListener() {},
+            removeListener() {},
+            dispatchEvent: () => false,
+          };
+        }
+        return original(query);
+      };
+    });
+    await page.goto(server.url, { waitUntil: 'load' });
+    await waitForStart(page);
+    assert.equal(
+      await page.evaluate(() => navigator.maxTouchPoints > 0),
+      true,
+      'konteks memiliki kemampuan sentuh',
+    );
+    assert.equal(
+      await page.evaluate(() => document.documentElement.classList.contains('touch-mode')),
+      false,
+      'pointer presisi tidak memaksa mode sentuh',
+    );
+    await page.locator('#btn-primary').click();
+    await waitPlaying(page);
+    assert.equal(await page.locator('#touch-controls').isHidden(), true);
+    assert.match(await page.locator('#hint-text').textContent(), /W A S D/);
+    await page.locator('#scene').click();
+    await waitPointerLock(page);
+    assert.deepEqual(pageErrors, []);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
 });

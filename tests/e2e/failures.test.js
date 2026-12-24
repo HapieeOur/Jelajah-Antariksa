@@ -199,7 +199,7 @@ test('localStorage tidak tersedia: toast sekali dan main tetap berjalan', async 
 
 test('tekstur gagal: start cepat dan scene fallback tetap merender', async () => {
   await withPage(
-    async ({ page, pageErrors }) => {
+    async ({ page, consoleErrors, pageErrors }) => {
       const startedAt = Date.now();
       await page.goto(server.url, { waitUntil: 'load' });
       await waitForStart(page);
@@ -220,6 +220,10 @@ test('tekstur gagal: start cepat dan scene fallback tetap merender', async () =>
       await page.waitForTimeout(200);
       const shot = await page.locator('#scene').screenshot();
       assert.ok(shot.length > 20000, `screenshot kanvas ${shot.length} byte`);
+      assert.ok(
+        consoleErrors.every((text) => /Failed to load resource|ERR_FAILED/i.test(text)),
+        `console error tak terduga: ${consoleErrors.join('; ')}`,
+      );
       assert.deepEqual(pageErrors, []);
     },
     {
@@ -308,6 +312,7 @@ test('WebGL tidak tersedia: layar error dan Coba Lagi memuat ulang halaman', asy
 
 test('batas waktu loading 10 detik: start tetap tampil dengan Bumi fallback', async () => {
   let releaseDelay;
+  let routeReleased = false;
   let delayTimer = null;
   const delayGate = new Promise((resolve) => {
     releaseDelay = resolve;
@@ -316,6 +321,7 @@ test('batas waktu loading 10 detik: start tetap tampil dengan Bumi fallback', as
   const handleEarth = async (route) => {
     if (!delayTimer) delayTimer = setTimeout(releaseDelay, 12000);
     await delayGate;
+    routeReleased = true;
     try {
       await route.abort();
     } catch {
@@ -330,7 +336,8 @@ test('batas waktu loading 10 detik: start tetap tampil dengan Bumi fallback', as
       await page.goto(server.url, { waitUntil: 'commit' });
       await page.waitForSelector('#start-screen:not([hidden])', { timeout: 15000 });
       const elapsed = Date.now() - startedAt;
-      assert.ok(elapsed <= 12000, `start tampil dalam ${elapsed}ms`);
+      assert.ok(elapsed <= 11500, `start tampil dalam ${elapsed}ms`);
+      assert.equal(routeReleased, false, 'start tampil sebelum route 12 detik dilepas');
       assert.equal(await page.locator('#loading-screen').isHidden(), true);
 
       await page.locator('#btn-primary').click();

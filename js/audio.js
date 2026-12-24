@@ -47,7 +47,6 @@ export function createAudio() {
   let sources = [];
   let nodes = [];
   let enabled = true;
-  let unlocked = false;
   let targets = {
     pad: null,
     lfo: null,
@@ -174,8 +173,7 @@ export function createAudio() {
       if (!enabled) return;
       const context = ensureContext();
       if (!context) return;
-      if (typeof context.resume === 'function') resumeContext(context);
-      unlocked = true;
+      if (context.state !== 'running' && typeof context.resume === 'function') resumeContext(context);
     } catch {
       // Audio opsional: kegagalan apa pun tidak boleh menghentikan permainan.
     }
@@ -239,7 +237,6 @@ export function createAudio() {
     boostGain = null;
     sources = [];
     nodes = [];
-    unlocked = false;
     targets = { pad: null, lfo: null, engine: null, filter: null, boost: null };
     if (context) {
       try {

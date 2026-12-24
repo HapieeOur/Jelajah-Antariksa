@@ -101,11 +101,36 @@ export function createUI(actions = {}) {
   const rotateOverlay = byId('rotate-overlay');
 
   const triggers = new WeakMap();
+  const overlayStack = [];
   let currentSettings = sanitizeSettings(null);
   let hasSave = false;
   let confirmCallback = null;
   let confirmLocked = false;
   let toastTimer = null;
+
+  const FOCUSABLE_SELECTOR =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  function focusableWithin(el) {
+    if (!el) return [];
+    return [...el.querySelectorAll(FOCUSABLE_SELECTOR)].filter(
+      (node) => !node.hidden && node.getClientRects().length > 0,
+    );
+  }
+
+  function syncInert() {
+    const top = overlayStack[overlayStack.length - 1] ?? null;
+    for (const el of document.body.children) {
+      if (!el.id || el.id === 'toast') continue;
+      if (top && el !== top) el.setAttribute('inert', '');
+      else el.removeAttribute('inert');
+    }
+  }
+
+  function removeFromStack(el) {
+    const index = overlayStack.indexOf(el);
+    if (index !== -1) overlayStack.splice(index, 1);
+  }
 
   function openOverlay(el, focusTarget) {
     if (!el) return;
@@ -115,6 +140,9 @@ export function createUI(actions = {}) {
         active && active !== document.body && typeof active.focus === 'function' ? active : null;
       triggers.set(el, trigger);
       el.hidden = false;
+      removeFromStack(el);
+      overlayStack.push(el);
+      syncInert();
     }
     if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
   }
@@ -124,13 +152,40 @@ export function createUI(actions = {}) {
     const active = document.activeElement;
     const trigger = triggers.get(el) ?? null;
     triggers.delete(el);
+    removeFromStack(el);
+    el.hidden = true;
+    syncInert();
     if (active && el.contains(active)) {
-      if (trigger && isElementVisible(trigger)) trigger.focus();
+      if (trigger && isElementVisible(trigger) && !trigger.closest('[inert]')) trigger.focus();
       else if (typeof active.blur === 'function') active.blur();
     }
-    el.hidden = true;
     return true;
   }
+
+  function onTrapKeyDown(event) {
+    if (event.key !== 'Tab' || overlayStack.length === 0) return;
+    const top = overlayStack[overlayStack.length - 1];
+    const focusables = focusableWithin(top);
+    if (focusables.length === 0) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    const inside = Boolean(active && top.contains(active));
+    if (event.shiftKey) {
+      if (!inside || active === first) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (!inside || active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  document.addEventListener('keydown', onTrapKeyDown, true);
 
   function showLoadingProgress(fraction) {
     if (!loadingBar) return;
@@ -352,7 +407,17 @@ export function createUI(actions = {}) {
   }
 
   function setRotateOverlay(visible) {
-    if (rotateOverlay) rotateOverlay.hidden = !visible;
+    if (!rotateOverlay) return;
+    const show = Boolean(visible);
+    if (show === !rotateOverlay.hidden) return;
+    rotateOverlay.hidden = !show;
+    if (show) {
+      removeFromStack(rotateOverlay);
+      overlayStack.push(rotateOverlay);
+    } else {
+      removeFromStack(rotateOverlay);
+    }
+    syncInert();
   }
 
   function emitSettings(next) {

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#03050A">
+  <meta name="description" content="Jelajah Antariksa: terbang bebas menjelajahi Tata Surya dalam 3D.">
+  <title>Jelajah Antariksa</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene" aria-label="Pemandangan luar angkasa tiga dimensi"></canvas>
+
+  <noscript>
+    <div class="overlay noscript-overlay">
+      <div class="panel">
+        <h1>Jelajah Antariksa</h1>
+        <p>Jelajah Antariksa membutuhkan JavaScript. Aktifkan JavaScript di browser ini lalu muat ulang halaman.</p>
+      </div>
+    </div>
+  </noscript>
+
+  <section id="loading-screen" class="overlay loading-overlay" aria-label="Memuat Jelajah Antariksa">
+    <div class="loading-inner">
+      <p class="loading-title">Jelajah Antariksa</p>
+      <div class="loading-track" id="loading-progress" role="progressbar" aria-label="Memuat aset" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="loading-bar" class="loading-bar"></div>
+      </div>
+      <p class="loading-text">Menyiapkan Tata Surya…</p>
+    </div>
+  </section>
+
+  <section id="error-screen" class="overlay error-overlay" role="alert" hidden>
+    <div class="loading-inner">
+      <h1 id="error-title" class="error-title">Gagal memuat mesin 3D</h1>
+      <p id="error-message" class="error-message">Periksa koneksi internet lalu muat ulang.</p>
+      <button id="error-retry" class="btn btn-primary" type="button">Coba Lagi</button>
+    </div>
+  </section>
+
+  <section id="start-screen" class="overlay start-overlay" aria-labelledby="start-title" hidden>
+    <div class="start-panel">
+      <button id="btn-settings-start" class="icon-btn start-settings" type="button" aria-label="Pengaturan">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+      <h1 id="start-title" class="start-title">Jelajah Antariksa</h1>
+      <p class="start-tagline">Terbang bebas menjelajahi Tata Surya. Tanpa tekanan, tanpa batas waktu.</p>
+      <p id="start-save-meta" class="start-meta" hidden></p>
+      <div class="start-actions">
+        <button id="btn-primary" class="btn btn-primary" type="button">Mulai Penjelajahan</button>
+        <button id="btn-new" class="btn btn-quiet" type="button" hidden>Mulai Baru</button>
+      </div>
+      <div class="ship-field">
+        <span class="field-label" id="ship-label-start">Pesawat</span>
+        <div class="ship-picker" data-context="start" role="group" aria-labelledby="ship-label-start"></div>
+      </div>
+      <p class="start-note">Keyboard dan mouse di desktop, atau kontrol sentuh di perangkat mobile.</p>
+    </div>
+  </section>
+
+  <div id="hud" hidden>
+    <button id="nearest-chip" class="nearest-chip" type="button" aria-label="Info planet terdekat" hidden>
+      <span id="nearest-name" class="nearest-name">Bumi</span>
+      <span id="nearest-distance" class="nearest-distance">1.058 km ke permukaan</span>
+    </button>
+
+    <div id="coord-panel" class="hud-panel coord-panel" aria-label="Koordinat posisi">
+      <span class="hud-label">Koordinat</span>
+      <div class="coord-values">
+        <span class="axis">X</span><span id="coord-x" class="mono">6.000</span>
+        <span class="axis">Y</span><span id="coord-y" class="mono">-300</span>
+        <span class="axis">Z</span><span id="coord-z" class="mono">6.100</span>
+        <span class="unit">km</span>
+      </div>
+    </div>
+
+    <div id="planet-labels" aria-hidden="true"></div>
+    <div id="reticle" aria-hidden="true"></div>
+
+    <button id="pause-button" class="icon-btn pause-button" type="button" aria-label="Jeda">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <rect x="7" y="6" width="3" height="12" rx="1"></rect>
+        <rect x="14" y="6" width="3" height="12" rx="1"></rect>
+      </svg>
+    </button>
+
+    <div id="hint" class="hint" role="note" hidden>
+      <span id="hint-text"></span>
+      <button id="hint-dismiss" class="hint-dismiss" type="button" aria-label="Tutup petunjuk">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18"></path>
+        </svg>
+      </button>
+    </div>
+
+    <div id="speed-panel" class="hud-panel speed-panel">
+      <div class="speed-readout"><span id="speed-value" class="mono">0,0 km/s</span></div>
+      <div class="speed-bar" aria-hidden="true"><div id="speed-bar-fill"></div></div>
+    </div>
+
+    <div id="compass" class="compass" aria-label="Kompas navigasi">
+      <div class="compass-dial">
+        <div id="compass-cardinals" aria-hidden="true"></div>
+        <div id="compass-markers" aria-hidden="true"></div>
+        <div id="compass-heading" class="compass-heading mono">000°</div>
+        <div id="pitch-indicator" class="pitch-indicator" aria-hidden="true"></div>
+      </div>
+      <div id="compass-target-label" class="compass-target-label mono" hidden></div>
+    </div>
+  </div>
+
+  <div id="touch-controls" hidden>
+    <div class="touch-cluster touch-left">
+      <button id="btn-up" class="touch-btn" type="button">Naik</button>
+      <button id="btn-down" class="touch-btn" type="button">Turun</button>
+      <div id="joystick-left" class="joystick" role="group" aria-label="Joystick gerak">
+        <div class="joystick-knob"></div>
+      </div>
+    </div>
+    <div class="touch-cluster touch-right">
+      <button id="btn-boost" class="touch-btn touch-boost" type="button">Boost</button>
+      <div id="joystick-right" class="joystick" role="group" aria-label="Joystick arah">
+        <div class="joystick-knob"></div>
+      </div>
+    </div>
+  </div>
+
+  <section id="pause-menu" class="overlay pause-overlay" aria-label="Menu jeda" hidden>
+    <div class="panel pause-panel">
+      <header class="panel-head">
+        <h2>Jeda</h2>
+        <button id="btn-settings-pause" class="btn btn-quiet" type="button">Pengaturan</button>
+      </header>
+      <div class="pause-actions">
+        <button id="btn-resume" class="btn btn-primary" type="button">Lanjutkan</button>
+        <button id="btn-restart" class="btn" type="button">Mulai Ulang Posisi</button>
+        <button id="btn-menu" class="btn btn-quiet" type="button">Kembali ke Menu</button>
+      </div>
+      <div class="ship-field">
+        <span class="field-label" id="ship-label-pause">Pesawat</span>
+        <div class="ship-picker" data-context="pause" role="group" aria-labelledby="ship-label-pause"></div>
+      </div>
+      <h3 class="section-title">Tujuan &amp; Info Planet</h3>
+      <div id="planet-list" class="planet-list" role="list" aria-label="Daftar planet"></div>
+    </div>
+  </section>
+
+  <section id="info-panel" class="overlay info-overlay" aria-label="Info planet" hidden>
+    <div class="panel info-panel" role="dialog" aria-modal="true" aria-labelledby="info-name">
+      <header class="panel-head">
+        <h2 id="info-name"></h2>
+        <button id="info-close" class="icon-btn" type="button" aria-label="Tutup info planet">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
+      </header>
+      <p id="info-description" class="info-description"></p>
+      <dl id="info-facts" class="info-facts"></dl>
+    </div>
+  </section>
+
+  <section id="settings-panel" class="overlay settings-overlay" aria-label="Pengaturan" hidden>
+    <div class="panel settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <header class="panel-head">
+        <h2 id="settings-title">Pengaturan</h2>
+        <button id="settings-close" class="icon-btn" type="button" aria-label="Tutup pengaturan">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
+      </header>
+      <label class="setting-row" for="setting-sound">
+        <span>Suara</span>
+        <input id="setting-sound" type="checkbox">
+      </label>
+      <div class="setting-row setting-row-range">
+        <label for="setting-hud-opacity">Opasitas HUD</label>
+        <div class="range-row">
+          <input id="setting-hud-opacity" type="range" min="0.4" max="1" step="0.05" value="0.8">
+          <output id="hud-opacity-value" class="mono" for="setting-hud-opacity">80%</output>
+        </div>
+      </div>
+      <p class="panel-note">Pengaturan tersimpan otomatis di perangkat ini.</p>
+    </div>
+  </section>
+
+  <section id="confirm-dialog" class="overlay confirm-overlay" aria-label="Konfirmasi" hidden>
+    <div class="panel confirm-panel" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-message"></p>
+      <div class="confirm-actions">
+        <button id="confirm-cancel" class="btn" type="button">Batal</button>
+        <button id="confirm-ok" class="btn btn-primary" type="button"></button>
+      </div>
+    </div>
+  </section>
+
+  <div id="rotate-overlay" class="overlay rotate-overlay" role="alert" hidden>
+    <div class="panel rotate-panel">
+      <svg class="rotate-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="7" y="2.5" width="10" height="19" rx="2"></rect>
+        <path d="M3 8a9 9 0 0 1 2.2-3.6"></path>
+        <path d="M3 4.5V8h3.5"></path>
+      </svg>
+      <h2>Putar perangkat</h2>
+      <p>Putar perangkat ke landscape untuk bermain.</p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      var MESSAGES = {
+        webgl: {
+          title: 'Browser ini belum mendukung WebGL',
+          message: 'Aktifkan WebGL atau gunakan browser modern lain, lalu coba lagi.'
+        },
+        cdn: {
+          title: 'Gagal memuat mesin 3D',
+          message: 'Periksa koneksi internet lalu muat ulang.'
+        }
+      };
+
+      window.__showBootError = function (kind) {
+        var info = MESSAGES[kind] || MESSAGES.cdn;
+        var loading = document.getElementById('loading-screen');
+        var error = document.getElementById('error-screen');
+        var title = document.getElementById('error-title');
+        var message = document.getElementById('error-message');
+        if (loading) loading.hidden = true;
+        if (title) title.textContent = info.title;
+        if (message) message.textContent = info.message;
+        if (error) error.hidden = false;
+      };
+
+      var retry = document.getElementById('error-retry');
+      if (retry) {
+        retry.addEventListener('click', function () {
+          window.location.reload();
+        });
+      }
+    })();
+  </script>
+  <script type="module">
+    import('./js/main.js').catch(function () {
+      window.__showBootError('cdn');
+    });
+  </script>
+</body>
+</html>

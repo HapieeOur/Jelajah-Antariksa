@@ -18,6 +18,9 @@ const TEXTURE_FILES = [
   'saturn-ring.png',
   'uranus.jpg',
   'neptune.jpg',
+  'earth_day_4k.jpg',
+  'earth_topo_2k.jpg',
+  'earth_clouds_2k.jpg',
 ];
 
 const COMMONS_FILES = {
@@ -66,7 +69,7 @@ test('CREDITS.md mencantumkan semua tekstur, atribusi, dan fakta NASA', () => {
     assert.ok(credits.includes(texture), `${texture} muncul di CREDITS.md`);
   }
 
-  for (const file of TEXTURE_FILES) {
+  for (const file of Object.keys(COMMONS_FILES)) {
     const commonsName = COMMONS_FILES[file];
     const pageUrl = `https://commons.wikimedia.org/wiki/File:${commonsName}`;
     assert.ok(credits.includes(pageUrl), `URL Commons ${pageUrl} ada`);
@@ -77,6 +80,27 @@ test('CREDITS.md mencantumkan semua tekstur, atribusi, dan fakta NASA', () => {
   assert.ok(credits.includes('CC BY 4.0'));
   assert.ok(credits.includes('https://creativecommons.org/licenses/by/4.0/'));
   assert.ok(credits.includes('https://nssdc.gsfc.nasa.gov/planetary/factsheet/'));
+
+  assert.ok(credits.includes('Quaternius'));
+  assert.ok(credits.includes('Ultimate Spaceships Pack'));
+  assert.ok(credits.includes('CC0 1.0'));
+  assert.ok(credits.includes('https://quaternius.com/packs/ultimatespaceships.html'));
+  assert.ok(credits.includes('https://opengameart.org/content/lowpoly-spaceships-pack'));
+  assert.ok(credits.includes('omen.obj'));
+  assert.ok(credits.includes('omen.jpg'));
+  assert.ok(credits.includes('challenger.obj'));
+  assert.ok(credits.includes('challenger.jpg'));
+  assert.ok(credits.includes('striker.obj'));
+  assert.ok(credits.includes('striker.jpg'));
+
+  assert.ok(credits.includes('earth_day_4k.jpg'));
+  assert.ok(credits.includes('earth_topo_2k.jpg'));
+  assert.ok(credits.includes('earth_clouds_2k.jpg'));
+  assert.ok(credits.includes('NASA Blue Marble'));
+  assert.ok(credits.includes('gebco_08_rev_elev_5400x2700.jpg'));
+  assert.ok(credits.includes('Domain publik'));
+  assert.match(credits, /2048[^.\n]{0,30}1024[^.\n]{0,60}JPEG kualitas 82/i);
+  assert.match(credits, /earth\.jpg[^.\n]{0,80}(boot|fallback)/i);
 
   for (const url of NASA_OVERVIEW_URLS) {
     assert.ok(credits.includes(url), `URL NASA ${url} ada`);

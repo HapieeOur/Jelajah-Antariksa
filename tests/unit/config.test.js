@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  EARTH,
+  EARTH_APPROACH,
   LIMITS,
   PLANETS,
   SHIPS,
   STORAGE_KEYS,
   SUN,
+  SURFACE,
   WORLD,
 } from '../../js/config.js';
 
@@ -214,10 +217,54 @@ test('Matahari, cincin Saturnus, dan pesawat sesuai nilai yang dipin', () => {
   assert.equal(saturn.ring.innerRadius, 430);
 
   assert.deepEqual(SHIPS, [
-    { id: 'ship_01', name: 'Penjelajah' },
-    { id: 'ship_02', name: 'Perintis' },
-    { id: 'ship_03', name: 'Komet' },
+    {
+      id: 'ship_01',
+      name: 'Penjelajah',
+      model: { obj: 'omen.obj', texture: 'omen.jpg', scale: 0.72 },
+    },
+    {
+      id: 'ship_02',
+      name: 'Perintis',
+      model: { obj: 'challenger.obj', texture: 'challenger.jpg', scale: 0.85 },
+    },
+    {
+      id: 'ship_03',
+      name: 'Komet',
+      model: { obj: 'striker.obj', texture: 'striker.jpg', scale: 1.15 },
+    },
   ]);
+});
+
+test('EARTH diekspor dari PLANETS dan konstanta pendekatan permukaan dipin', () => {
+  assert.equal(EARTH.id, 'earth');
+  assert.deepEqual(EARTH, PLANETS.find((planet) => planet.id === 'earth'));
+
+  assert.deepEqual(EARTH_APPROACH, {
+    triggerRadius: 260,
+    returnRadius: 360,
+    detailDistance: 2000,
+    detailTimeoutMs: 10000,
+  });
+
+  assert.deepEqual(SURFACE, {
+    worldSize: 5200,
+    gridSegments: 220,
+    seaLevel: 0,
+    mainPeak: 560,
+    spawn: { x: 140, z: 1500, yaw: Math.PI, pitch: -0.08, heightOffset: 140 },
+    maxSpeed: 95,
+    boostSpeed: 240,
+    reverseSpeed: 55,
+    acceleration: 2.6,
+    damping: 2.0,
+    collisionHeight: 9,
+    cameraClearance: 4,
+    cloudHeight: 760,
+    skyHorizon: 0xb9d2e2,
+    skyZenith: 0x2a6fb0,
+    fogNear: 1100,
+    fogFar: 5600,
+  });
 });
 
 test('spawn berada di dekat permukaan Bumi dan tidak di dalam benda mana pun', () => {
@@ -246,9 +293,10 @@ test('WORLD, LIMITS, dan STORAGE_KEYS sesuai kontrak', () => {
   assert.equal(WORLD.cameraFar, 80000);
   assert.equal(WORLD.fov, 62);
   assert.equal(WORLD.boostFov, 76);
-  assert.equal(WORLD.chaseDistance, 16);
-  assert.equal(WORLD.chaseHeight, 5.5);
-  assert.deepEqual(WORLD.menuOrbit, { radius: 20, height: 5.5, speed: 0.16 });
+  assert.equal(WORLD.chaseDistance, 12.5);
+  assert.equal(WORLD.chaseHeight, 4.2);
+  assert.equal(WORLD.chaseLookOffset, 1.2);
+  assert.deepEqual(WORLD.menuOrbit, { radius: 15.5, height: 4.5, speed: 0.16 });
   assert.equal(WORLD.nearestChipSurfaceKm, 2500);
   assert.equal(WORLD.labelCenterKm, 3000);
   assert.equal(WORLD.collisionMargin, 12);

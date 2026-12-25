@@ -22,6 +22,25 @@ Semua aset dan data di proyek ini berasal dari sumber terbuka berikut. Halaman i
 | `uranus.jpg` | Solarsystemscope_texture_2k_uranus.jpg | https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_2k_uranus.jpg | https://upload.wikimedia.org/wikipedia/commons/9/95/Solarsystemscope_texture_2k_uranus.jpg |
 | `neptune.jpg` | Solarsystemscope_texture_2k_neptune.jpg | https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_2k_neptune.jpg | https://upload.wikimedia.org/wikipedia/commons/1/1e/Solarsystemscope_texture_2k_neptune.jpg |
 
+### Detail Bumi
+
+| File lokal | Ukuran | Sumber | Lisensi | Perubahan |
+|---|---|---|---|---|
+| `earth_day_4k.jpg` | 4096x2048 | Solar System Scope `8k_earth_daymap.jpg` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Diperkecil dan dikompresi ulang ke JPEG kualitas 82 |
+| `earth_topo_2k.jpg` | 2048x1024 | NASA Blue Marble Topography and Bathymetry, `gebco_08_rev_elev_5400x2700.jpg` | Domain publik NASA | Grayscale, diperkecil, JPEG kualitas 82 |
+| `earth_clouds_2k.jpg` | 2048x1024 | Solar System Scope `8k_earth_clouds.jpg` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Grayscale sebagai peta alpha, diperkecil, JPEG kualitas 80 |
+
+Sumber tekstur detail Bumi: [Solar System Scope: Textures](https://www.solarsystemscope.com/textures/) dan [NASA Blue Marble](https://earthobservatory.nasa.gov/features/BlueMarble). `earth.jpg` lama tetap dipakai saat boot dan sebagai fallback bila tekstur detail gagal dimuat. Tiga tekstur detail dimuat malas saat pesawat mendekati Bumi di orbit.
+
+## Pesawat
+
+- **Sumber:** [Quaternius: Ultimate Spaceships Pack](https://quaternius.com/packs/ultimatespaceships.html) dan unggahan OpenGameArt [Low Poly Spaceships Pack](https://opengameart.org/content/lowpoly-spaceships-pack)
+- **Penulis:** Quaternius
+- **Lisensi:** CC0 1.0 Universal (domain publik)
+- **Paket:** Ultimate Spaceships Pack (Mei 2021)
+- **Berkas:** `omen.obj`, `omen.jpg`, `challenger.obj`, `challenger.jpg`, `striker.obj`, `striker.jpg` di `assets/ships/`.
+- **Perubahan:** tekstur diperkecil dari 2048 ke 1024 piksel dan dikompresi ulang ke JPEG kualitas 82. Geometri OBJ tidak diubah. Skala dan titik pusat disetel di mesin agar hidung menghadap sumbu +Z dan pusat benda berada di pusat kotak pembatas.
+
 ## Data planet
 
 - **Sumber:** [NASA NSSDC Planetary Fact Sheet (Metric)](https://nssdc.gsfc.nasa.gov/planetary/factsheet/)

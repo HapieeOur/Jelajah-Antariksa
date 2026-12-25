@@ -64,6 +64,7 @@ export function createControls(
   let pendingPitch = 0;
   let locked = false;
   let hadLock = false;
+  let gestureFired = false;
 
   const touchListeners = [];
   const addTouchListener = (target, type, handler) => {
@@ -74,6 +75,8 @@ export function createControls(
   const isPointerLocked = () => document.pointerLockElement === canvas;
 
   const fireGesture = () => {
+    if (gestureFired) return;
+    gestureFired = true;
     try {
       onGesture();
     } catch {
@@ -261,7 +264,7 @@ export function createControls(
   };
 
   const onKeyDown = (event) => {
-    if (!event.repeat) fireGesture();
+    fireGesture();
     if (!enabled || event.repeat) return;
     if (isTextInput(event.target)) return;
     keys.add(event.code);
@@ -304,7 +307,9 @@ export function createControls(
   };
 
   const onVisibilityChange = () => {
-    if (document.hidden) reset();
+    if (!document.hidden) return;
+    gestureFired = false;
+    reset();
   };
 
   const onBlur = () => reset();

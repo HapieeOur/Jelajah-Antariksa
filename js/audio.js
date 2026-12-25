@@ -173,7 +173,13 @@ export function createAudio() {
       if (!enabled) return;
       const context = ensureContext();
       if (!context) return;
-      if (context.state !== 'running' && typeof context.resume === 'function') resumeContext(context);
+      if (
+        context.state !== 'running' &&
+        context.state !== 'closed' &&
+        typeof context.resume === 'function'
+      ) {
+        resumeContext(context);
+      }
     } catch {
       // Audio opsional: kegagalan apa pun tidak boleh menghentikan permainan.
     }

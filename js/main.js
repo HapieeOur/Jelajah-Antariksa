@@ -338,10 +338,18 @@ async function boot() {
     typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now()
       : 0;
-  const textures = await loadPlanetTextures({
-    onProgress: ui.showLoadingProgress,
-    timeoutMs: Math.max(0, LIMITS.loadingTimeoutMs - navNow),
-  });
+  const sisaWaktu = Math.max(0, LIMITS.loadingTimeoutMs - navNow);
+  ship = createShip();
+  const [, textures] = await Promise.all([
+    ship.loadModels({
+      timeoutMs: sisaWaktu,
+      onProgress: (p) => ui.showLoadingProgress(p * 0.5),
+    }),
+    loadPlanetTextures({
+      onProgress: (p) => ui.showLoadingProgress(0.5 + p * 0.5),
+      timeoutMs: sisaWaktu,
+    }),
+  ]);
   try {
     world = createScene(canvas, textures);
   } catch {
@@ -349,7 +357,7 @@ async function boot() {
     return;
   }
   planets = createPlanets(world.scene, textures);
-  ship = createShip(world.scene);
+  world.scene.add(ship.object);
   ship.setVariant(settings.selectedShip);
   controls = createControls(canvas, {
     onPointerLockLost: handlePointerLockLost,

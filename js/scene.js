@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SUN, WORLD } from './config.js';
+import { SUN, SURFACE, WORLD } from './config.js';
 
 function createRng(seed) {
   let state = seed >>> 0;
@@ -154,6 +154,10 @@ export function createScene(canvas, textures = new Map()) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x03050a);
+  scene.fog = null;
+
+  const orbit = new THREE.Group();
+  scene.add(orbit);
 
   const camera = new THREE.PerspectiveCamera(
     WORLD.fov,
@@ -163,17 +167,29 @@ export function createScene(canvas, textures = new Map()) {
   );
 
   const ambient = new THREE.AmbientLight(0x7086aa, 0.55);
-  scene.add(ambient);
+  orbit.add(ambient);
 
   const light = new THREE.DirectionalLight(0xfff0d8, 3.4);
-  scene.add(light);
-  scene.add(light.target);
+  orbit.add(light);
+  orbit.add(light.target);
 
   const sun = createSun(textures);
-  scene.add(sun);
+  orbit.add(sun);
 
   const background = createBackground();
-  scene.add(background);
+  orbit.add(background);
+
+  const setEnvironment = (environment) => {
+    if (environment === 'surface') {
+      orbit.visible = false;
+      scene.background = new THREE.Color(SURFACE.skyHorizon);
+      scene.fog = new THREE.Fog(SURFACE.skyHorizon, SURFACE.fogNear, SURFACE.fogFar);
+    } else {
+      orbit.visible = true;
+      scene.background = new THREE.Color(0x03050a);
+      scene.fog = null;
+    }
+  };
 
   let width = 0;
   let height = 0;
@@ -197,11 +213,13 @@ export function createScene(canvas, textures = new Map()) {
 
   const render = () => {
     if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
-    background.position.copy(camera.position);
-    camMinusSun.copy(camera.position).sub(sunPosition).normalize();
-    light.position.copy(camera.position).addScaledVector(camMinusSun, 1000);
-    light.target.position.copy(camera.position);
-    light.target.updateMatrixWorld();
+    if (orbit.visible) {
+      background.position.copy(camera.position);
+      camMinusSun.copy(camera.position).sub(sunPosition).normalize();
+      light.position.copy(camera.position).addScaledVector(camMinusSun, 1000);
+      light.target.position.copy(camera.position);
+      light.target.updateMatrixWorld();
+    }
     renderer.render(scene, camera);
   };
 
@@ -210,5 +228,5 @@ export function createScene(canvas, textures = new Map()) {
     renderer.dispose();
   };
 
-  return { renderer, scene, camera, sun, resize, render, dispose };
+  return { renderer, scene, camera, sun, resize, render, dispose, setEnvironment };
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD } from './config.js';
+import { LIMITS, SHIPS, SURFACE, WORLD } from './config.js';
 import { forwardVector } from './flight.js';
 
 function createMaterials() {
@@ -179,28 +179,75 @@ function buildComet(materials) {
   return group;
 }
 
-export function createShip(scene) {
+const fallbackBuilders = {
+  ship_01: buildExplorer,
+  ship_02: buildPathfinder,
+  ship_03: buildComet,
+};
+
+function finiteValue(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+function groundFloorAt(groundHeightAt, x, z) {
+  let sampled = SURFACE.seaLevel;
+  try {
+    sampled = finiteValue(groundHeightAt(x, z));
+  } catch {
+    sampled = SURFACE.seaLevel;
+  }
+  return Math.max(sampled, SURFACE.seaLevel) + SURFACE.cameraClearance;
+}
+
+function disposeGroup(group) {
+  if (!group) return;
+  const geometries = new Set();
+  const materials = new Set();
+  const textures = new Set();
+  group.traverse((node) => {
+    if (node.geometry) geometries.add(node.geometry);
+    const nodeMaterials = Array.isArray(node.material)
+      ? node.material
+      : node.material
+        ? [node.material]
+        : [];
+    for (const material of nodeMaterials) {
+      materials.add(material);
+      if (material?.map) textures.add(material.map);
+    }
+  });
+  for (const geometry of geometries) geometry.dispose?.();
+  for (const material of materials) material.dispose?.();
+  for (const texture of textures) texture.dispose?.();
+}
+
+export function createShip() {
   const object = new THREE.Group();
   object.rotation.order = 'YXZ';
-  scene.add(object);
 
-  const materials = createMaterials();
-  const variants = {
-    ship_01: buildExplorer(materials),
-    ship_02: buildPathfinder(materials),
-    ship_03: buildComet(materials),
-  };
-  for (const variant of Object.values(variants)) object.add(variant);
+  const variants = {};
+  const fallbackGroups = {};
+  const fallbackMaterials = {};
+  for (const shipDef of SHIPS) {
+    const materials = createMaterials();
+    const builder = fallbackBuilders[shipDef.id] || buildExplorer;
+    const group = builder(materials);
+    fallbackGroups[shipDef.id] = group;
+    fallbackMaterials[shipDef.id] = materials;
+    variants[shipDef.id] = group;
+    object.add(group);
+  }
 
   const anchor = new THREE.Vector3();
   const desired = new THREE.Vector3();
   const lookTarget = new THREE.Vector3();
   let initialized = false;
+  let selectedId = 'ship_01';
 
   const setVariant = (id) => {
-    const selected = variants[id] ? id : 'ship_01';
+    selectedId = variants[id] ? id : 'ship_01';
     for (const [key, group] of Object.entries(variants)) {
-      group.visible = key === selected;
+      group.visible = key === selectedId;
     }
   };
   setVariant('ship_01');
@@ -215,7 +262,7 @@ export function createShip(scene) {
     initialized = false;
   };
 
-  const updateChaseCamera = (camera, state, dt, { boosting = false } = {}) => {
+  const updateChaseCamera = (camera, state, dt, { boosting = false, groundHeightAt = null } = {}) => {
     const backX = -Math.sin(state.yaw);
     const backZ = -Math.cos(state.yaw);
     desired.set(
@@ -223,18 +270,26 @@ export function createShip(scene) {
       state.position.y + WORLD.chaseHeight,
       state.position.z + backZ * WORLD.chaseDistance,
     );
+    if (typeof groundHeightAt === 'function') {
+      const floor = groundFloorAt(groundHeightAt, desired.x, desired.z);
+      if (desired.y < floor) desired.y = floor;
+    }
     if (!initialized) {
       anchor.copy(desired);
       initialized = true;
     } else {
       anchor.lerp(desired, 1 - Math.exp(-6 * dt));
     }
+    if (typeof groundHeightAt === 'function') {
+      const floor = groundFloorAt(groundHeightAt, anchor.x, anchor.z);
+      if (anchor.y < floor) anchor.y = floor;
+    }
     camera.position.copy(anchor);
 
     const forward = forwardVector(state.yaw, state.pitch);
     lookTarget.set(
       state.position.x + forward.x * 6,
-      state.position.y + forward.y * 6 + 1.4,
+      state.position.y + forward.y * 6 + WORLD.chaseLookOffset,
       state.position.z + forward.z * 6,
     );
     camera.lookAt(lookTarget);
@@ -258,6 +313,136 @@ export function createShip(scene) {
     camera.updateProjectionMatrix();
   };
 
+  const loadModels = async ({
+    onProgress = () => {},
+    timeoutMs = LIMITS.loadingTimeoutMs,
+  } = {}) => {
+    const loadedSet = new Set();
+    let settledCount = 0;
+    let timedOut = false;
+    const budget = Number.isFinite(timeoutMs)
+      ? Math.max(0, timeoutMs)
+      : LIMITS.loadingTimeoutMs;
+
+    const reportProgress = (value = settledCount / SHIPS.length) => {
+      try {
+        onProgress(value);
+      } catch {
+        // Callback progres tidak boleh membatalkan pemuatan.
+      }
+    };
+
+    const loadOne = async (shipDef, OBJLoader) => {
+      let parsed = null;
+      let pivot = null;
+      let swapped = false;
+      try {
+        const objUrl = new URL(`../assets/ships/${shipDef.model.obj}`, import.meta.url).href;
+        const response = await fetch(objUrl);
+        if (!response.ok) throw new Error('bukan objek');
+        const text = await response.text();
+        if (timedOut) return;
+        parsed = new OBJLoader().parse(text);
+        if (!parsed || !parsed.children || parsed.children.length === 0) {
+          throw new Error('bukan objek');
+        }
+        const box = new THREE.Box3().setFromObject(parsed);
+        if (box.isEmpty()) throw new Error('bukan objek');
+        const textureUrl = new URL(
+          `../assets/ships/${shipDef.model.texture}`,
+          import.meta.url,
+        ).href;
+        const texture = await new THREE.TextureLoader().loadAsync(textureUrl);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+        parsed.position.set(-center.x, -center.y, -center.z);
+        pivot = new THREE.Group();
+        pivot.add(parsed);
+        pivot.scale.setScalar(shipDef.model.scale);
+        const material = new THREE.MeshStandardMaterial({
+          map: texture,
+          roughness: 0.55,
+          metalness: 0.25,
+        });
+        const oldMaterials = new Set();
+        let meshCount = 0;
+        parsed.traverse((node) => {
+          if (!node.isMesh) return;
+          meshCount += 1;
+          const nodeMaterials = Array.isArray(node.material)
+            ? node.material
+            : node.material
+              ? [node.material]
+              : [];
+          for (const oldMaterial of nodeMaterials) oldMaterials.add(oldMaterial);
+          node.material = material;
+        });
+        for (const oldMaterial of oldMaterials) oldMaterial.dispose?.();
+        if (meshCount === 0) throw new Error('bukan objek');
+        if (timedOut) {
+          disposeGroup(pivot);
+          return;
+        }
+        const previous = variants[shipDef.id];
+        if (previous) object.remove(previous);
+        variants[shipDef.id] = pivot;
+        pivot.visible = shipDef.id === selectedId;
+        object.add(pivot);
+        swapped = true;
+        loadedSet.add(shipDef.id);
+        if (previous === fallbackGroups[shipDef.id]) {
+          disposeGroup(previous);
+          for (const fallbackMaterial of Object.values(fallbackMaterials[shipDef.id])) {
+            fallbackMaterial.dispose?.();
+          }
+        } else if (previous) {
+          disposeGroup(previous);
+        }
+      } catch {
+        if (!swapped) {
+          if (pivot) disposeGroup(pivot);
+          else if (parsed) disposeGroup(parsed);
+        }
+      } finally {
+        if (!timedOut) {
+          settledCount += 1;
+          reportProgress();
+        }
+      }
+    };
+
+    let timerId;
+    const timeoutPromise = new Promise((resolve) => {
+      timerId = setTimeout(() => {
+        timedOut = true;
+        resolve();
+      }, budget);
+    });
+
+    const batch = (async () => {
+      try {
+        const { OBJLoader } = await import('three/addons/loaders/OBJLoader.js');
+        if (timedOut) return;
+        await Promise.all(SHIPS.map((shipDef) => loadOne(shipDef, OBJLoader)));
+      } catch {
+        // Model yang gagal memakai pesawat prosedural.
+      }
+    })();
+
+    await Promise.race([batch, timeoutPromise]);
+    clearTimeout(timerId);
+    if (timedOut || settledCount < SHIPS.length) {
+      reportProgress(SHIPS.length ? settledCount / SHIPS.length : 1);
+    }
+    const loaded = SHIPS.map((shipDef) => shipDef.id).filter((id) => loadedSet.has(id));
+    const fallback = SHIPS.map((shipDef) => shipDef.id).filter((id) => !loadedSet.has(id));
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.dataset.shipModels = String(loaded.length);
+    }
+    return { loaded, fallback };
+  };
+
   return {
     object,
     setVariant,
@@ -265,5 +450,6 @@ export function createShip(scene) {
     resetCamera,
     updateChaseCamera,
     updateMenuCamera,
+    loadModels,
   };
 }

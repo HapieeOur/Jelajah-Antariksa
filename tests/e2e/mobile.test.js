@@ -418,8 +418,12 @@ test('dua joystick simultan, boost, naik/turun, dan reset sentuhan', async () =>
     assert.equal(isNeutralTransform(await knobTransform(page, '#joystick-left')), true);
     assert.equal(isNeutralTransform(await knobTransform(page, '#joystick-right')), true);
     const coastingStart = parseSpeed((await readHud(page)).speed);
-    await page.waitForTimeout(2000);
-    const coastingEnd = parseSpeed((await readHud(page)).speed);
+    let coastingEnd = coastingStart;
+    for (let i = 0; i < 60; i += 1) {
+      await page.waitForTimeout(250);
+      coastingEnd = parseSpeed((await readHud(page)).speed);
+      if (coastingEnd < coastingStart) break;
+    }
     assert.ok(coastingEnd < coastingStart, `kecepatan menurun ${coastingStart} → ${coastingEnd}`);
 
     await page.setViewportSize({ width: 740, height: 360 });

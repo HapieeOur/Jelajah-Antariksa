@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { LIMITS, PLANETS } from './config.js';
+import { EARTH_APPROACH, LIMITS, PLANETS } from './config.js';
+
+const EARTH_BUMP_SCALE = 0.12;
 
 export const TEXTURE_FILES = [
   'sun.jpg',
@@ -130,6 +132,8 @@ function createRing(planet, texture) {
 export function createPlanets(scene, textures = new Map()) {
   const group = new THREE.Group();
   const planets = new Map();
+  let earthPlanet = null;
+  let earthEntry = null;
 
   PLANETS.forEach((planet, index) => {
     const position = new THREE.Vector3(planet.position.x, planet.position.y, planet.position.z);
@@ -167,16 +171,123 @@ export function createPlanets(scene, textures = new Map()) {
       spinGroup.add(createRing(planet, textures.get(planet.ring.texture) ?? null));
     }
 
-    planets.set(planet.id, {
+    const entry = {
       id: planet.id,
       position,
       radius: planet.radius,
       holder,
       mesh,
-    });
+    };
+    planets.set(planet.id, entry);
+
+    if (planet.id === 'earth') {
+      entry.spinGroup = spinGroup;
+      entry.baseTexture = texture;
+      entry.cloudsMesh = null;
+      earthPlanet = planet;
+      earthEntry = entry;
+    }
   });
 
   scene.add(group);
+
+  let earthDetailPromise = null;
+
+  const loadEarthDetail = ({ timeoutMs = EARTH_APPROACH.detailTimeoutMs } = {}) => {
+    if (earthDetailPromise) return earthDetailPromise;
+
+    document.documentElement.dataset.earthDetail = 'loading';
+
+    earthDetailPromise = (async () => {
+      let settled = false;
+      const loaded = {};
+
+      const loader = new THREE.TextureLoader();
+      const files = {
+        day: 'earth_day_4k.jpg',
+        topo: 'earth_topo_2k.jpg',
+        clouds: 'earth_clouds_2k.jpg',
+      };
+
+      const disposeLoaded = () => {
+        Object.values(loaded).forEach((texture) => texture?.dispose?.());
+      };
+
+      const pending = Object.entries(files).map(([key, file]) =>
+        loader
+          .loadAsync(new URL(`../assets/textures/${file}`, import.meta.url).href)
+          .then((texture) => {
+            if (settled) {
+              texture.dispose?.();
+              return null;
+            }
+            loaded[key] = texture;
+            return texture;
+          }),
+      );
+
+      let timerId;
+      const timeout = new Promise((resolve) => {
+        timerId = setTimeout(resolve, timeoutMs);
+      });
+
+      let outcome = 'fallback';
+      try {
+        const all = Promise.all(pending);
+        const winner = await Promise.race([
+          all.then(() => 'ready'),
+          timeout.then(() => 'timeout'),
+        ]);
+        outcome = winner === 'ready' ? 'ready' : 'fallback';
+      } catch {
+        outcome = 'fallback';
+      }
+      clearTimeout(timerId);
+
+      if (outcome !== 'ready' || !earthEntry) {
+        settled = true;
+        disposeLoaded();
+        document.documentElement.dataset.earthDetail = 'fallback';
+        return 'fallback';
+      }
+
+      settled = true;
+      const { day, topo, clouds } = loaded;
+
+      day.colorSpace = THREE.SRGBColorSpace;
+      day.wrapS = THREE.RepeatWrapping;
+      topo.wrapS = THREE.RepeatWrapping;
+
+      const material = earthEntry.mesh.material;
+      material.map = day;
+      material.bumpMap = topo;
+      material.bumpScale = EARTH_BUMP_SCALE;
+      material.needsUpdate = true;
+
+      earthEntry.baseTexture?.dispose?.();
+      earthEntry.baseTexture = null;
+
+      const cloudsMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(earthPlanet.radius * 1.012, 48, 32),
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          alphaMap: clouds,
+          transparent: true,
+          depthWrite: false,
+          roughness: 1,
+          metalness: 0,
+        }),
+      );
+      cloudsMesh.rotation.y = earthEntry.mesh.rotation.y;
+      earthEntry.spinGroup.add(cloudsMesh);
+      earthEntry.cloudsMesh = cloudsMesh;
+
+      document.documentElement.dataset.earthDetail = 'ready';
+      return 'ready';
+    })();
+
+    return earthDetailPromise;
+  };
 
   const cameraForward = new THREE.Vector3();
   const projected = new THREE.Vector3();
@@ -186,6 +297,9 @@ export function createPlanets(scene, textures = new Map()) {
     for (const planet of PLANETS) {
       const entry = planets.get(planet.id);
       entry.mesh.rotation.y += ((Math.PI * 2) / planet.spinSeconds) * dt;
+      if (entry.cloudsMesh) {
+        entry.cloudsMesh.rotation.y += ((Math.PI * 2) / (planet.spinSeconds * 0.82)) * dt;
+      }
     }
   };
 
@@ -205,5 +319,5 @@ export function createPlanets(scene, textures = new Map()) {
     return { x, y, visible: inFront && inBounds };
   };
 
-  return { group, planets, update, projectPlanet };
+  return { group, planets, update, projectPlanet, loadEarthDetail };
 }

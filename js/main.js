@@ -1,11 +1,20 @@
-import { LIMITS, PLANETS, SUN, WORLD } from './config.js';
+import { EARTH, EARTH_APPROACH, LIMITS, PLANETS, SURFACE, SUN, WORLD } from './config.js';
 import { createAudio } from './audio.js';
 import { createControls } from './controls.js';
-import { createFlightState, stepFlight } from './flight.js';
+import {
+  createFlightState,
+  createOrbitReturnState,
+  createSurfaceFlightState,
+  hasExitedTrigger,
+  shouldEnterSurface,
+  stepFlight,
+  stepSurfaceFlight,
+} from './flight.js';
 import { createHud } from './hud.js';
 import { formatKm, surfaceDistance } from './navigation.js';
 import { createPlanets, loadPlanetTextures } from './planets.js';
 import { createScene } from './scene.js';
+import { createSurface } from './surface.js';
 import { createShip } from './ship.js';
 import { createStorage, sanitizeSettings } from './storage.js';
 import { createUI } from './ui.js';
@@ -39,6 +48,13 @@ let autosaveAcc = 0;
 let storageToastShown = false;
 let hasSave = false;
 let lastSaved = null;
+let environment = 'orbit';
+let transitioning = false;
+let orbitReturn = null;
+let surface = null;
+let surfaceBlocked = false;
+let surfaceHintShown = false;
+let earthDetailRequested = false;
 
 function hasWebGL() {
   try {
@@ -64,6 +80,141 @@ function notifyStorageOnce() {
   if (storageToastShown) return;
   storageToastShown = true;
   ui.toast(STORAGE_TOAST);
+}
+
+function applyEnvironment(next) {
+  environment = next;
+  world?.setEnvironment(next);
+  if (planets) planets.group.visible = next === 'orbit';
+  if (surface) surface.group.visible = next === 'surface';
+  if (ship?.object) {
+    const parent = next === 'surface' && surface ? surface.group : world?.scene;
+    if (parent) parent.add(ship.object);
+  }
+  hud?.setEnvironment(next);
+  hud?.setTarget(next === 'orbit' ? targetId : null);
+}
+
+function fadeScene(opaque, durationMs) {
+  return new Promise((resolve) => {
+    const fade = document.getElementById('scene-fade');
+    if (!fade) {
+      resolve();
+      return;
+    }
+    let reducedMotion = false;
+    try {
+      reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      reducedMotion = false;
+    }
+    if (reducedMotion || durationMs <= 0) {
+      fade.style.transitionDuration = '0ms';
+      fade.classList.toggle('is-opaque', opaque);
+      resolve();
+      return;
+    }
+    fade.style.transitionDuration = `${durationMs}ms`;
+    fade.classList.toggle('is-opaque', opaque);
+    let settled = false;
+    let timerId = null;
+    const onTransitionEnd = (event) => {
+      if (event.target === fade && event.propertyName === 'opacity') finish();
+    };
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      fade.removeEventListener('transitionend', onTransitionEnd);
+      if (timerId !== null) window.clearTimeout(timerId);
+      resolve();
+    };
+    fade.addEventListener('transitionend', onTransitionEnd);
+    timerId = window.setTimeout(finish, durationMs + 80);
+  });
+}
+
+function maybeLoadEarthDetail(position) {
+  if (environment !== 'orbit' || earthDetailRequested || !position || !planets) return;
+  if (surfaceDistance(position, EARTH) > EARTH_APPROACH.detailDistance) return;
+  earthDetailRequested = true;
+  planets.loadEarthDetail({ timeoutMs: EARTH_APPROACH.detailTimeoutMs })?.catch(() => {});
+}
+
+async function enterSurfaceMode() {
+  if (transitioning || environment !== 'orbit' || !flight || mode !== 'playing' || blocked) return;
+  transitioning = true;
+  controls.reset();
+  hud?.setBoosting(false);
+  syncPlayChrome();
+  const returnState = createOrbitReturnState(flight, EARTH);
+  await fadeScene(true, 120);
+  try {
+    if (!surface) surface = createSurface(world.scene);
+    if (!surface) throw new Error('surface unavailable');
+  } catch {
+    surface = null;
+    surfaceBlocked = true;
+    transitioning = false;
+    await fadeScene(false, 120);
+    controls.reset();
+    syncPlayChrome();
+    ui.toast('Mode permukaan Bumi tidak dapat dimuat di perangkat ini.');
+    return;
+  }
+  orbitReturn = returnState;
+  flight = returnState;
+  applyEnvironment('surface');
+  saveSnapshot();
+  flight = createSurfaceFlightState(surface.terrain);
+  ship.sync(flight);
+  ship.resetCamera();
+  controls.reset();
+  ship.updateChaseCamera(world.camera, flight, 0, {
+    boosting: false,
+    groundHeightAt: surface.terrain.heightAt,
+  });
+  hud.update({
+    flight,
+    camera: world.camera,
+    viewport: { width: canvas.clientWidth, height: canvas.clientHeight },
+    boosting: false,
+  });
+  world.render();
+  if (!surfaceHintShown) {
+    surfaceHintShown = true;
+    ui.showHint(
+      controls.isTouch()
+        ? 'Pesawat berada di atmosfer Bumi · menu jeda untuk Kembali ke Orbit'
+        : 'Pesawat berada di atmosfer Bumi · Esc atau menu jeda untuk Kembali ke Orbit',
+    );
+  }
+  await fadeScene(false, 300);
+  transitioning = false;
+  controls.reset();
+  lastFrame = null;
+  autosaveAcc = 0;
+  syncPlayChrome();
+  updateOrientation();
+}
+
+function exitSurfaceToOrbit() {
+  if (mode !== 'paused' || environment !== 'surface' || !orbitReturn || blocked) return;
+  flight = { ...orbitReturn, velocity: { x: 0, y: 0, z: 0 } };
+  orbitReturn = null;
+  applyEnvironment('orbit');
+  ui.hidePause();
+  mode = 'playing';
+  blocked = false;
+  controls.reset();
+  controls.setEnabled(true);
+  ship.sync(flight);
+  ship.resetCamera();
+  hud.setEnvironment('orbit');
+  hud.setTarget(targetId);
+  syncPlayChrome();
+  lastFrame = null;
+  autosaveAcc = 0;
+  saveSnapshot();
 }
 
 function applySettingsToDom() {
@@ -97,8 +248,8 @@ function isPortraitViewport() {
 
 function syncPlayChrome() {
   const playing = mode === 'playing';
-  touchControlsEl.hidden = !(controls?.isTouch() && playing && !blocked);
-  if (pauseButton) pauseButton.hidden = !(playing && !blocked);
+  touchControlsEl.hidden = !(controls?.isTouch() && playing && !blocked && !transitioning);
+  if (pauseButton) pauseButton.hidden = !(playing && !blocked && !transitioning);
 }
 
 function updateOrientation() {
@@ -111,6 +262,13 @@ function updateOrientation() {
 }
 
 function enterStart() {
+  if (environment === 'surface') {
+    saveSnapshot();
+    applyEnvironment('orbit');
+    orbitReturn = null;
+  }
+  transitioning = false;
+  surfaceBlocked = false;
   mode = 'start';
   blocked = false;
   infoFromPlay = false;
@@ -146,7 +304,9 @@ function beginPlay(state) {
   ui.hidePause();
   ui.hideHint();
   hud.setVisible(true);
-  hud.setTarget(targetId);
+  hud.setEnvironment(environment);
+  hud.setTarget(environment === 'orbit' ? targetId : null);
+  if (environment === 'orbit') maybeLoadEarthDetail(flight.position);
   syncPlayChrome();
   document.activeElement?.blur?.();
   lastFrame = null;
@@ -163,6 +323,10 @@ function beginPlay(state) {
 }
 
 function startNew() {
+  if (environment !== 'orbit') {
+    applyEnvironment('orbit');
+    orbitReturn = null;
+  }
   targetId = null;
   ui.setTarget(null);
   beginPlay(createFlightState());
@@ -174,22 +338,27 @@ function continueGame() {
     startNew();
     return;
   }
+  if (environment !== 'orbit') {
+    applyEnvironment('orbit');
+    orbitReturn = null;
+  }
   const state = createFlightState(saved.position, saved.rotation.y, saved.rotation.x);
   beginPlay(state);
 }
 
 function saveSnapshot() {
-  if (!flight) return null;
+  const state = environment === 'surface' ? orbitReturn : flight;
+  if (!state) return null;
   const result = storage.saveGameState({
-    position: flight.position,
-    rotation: { x: flight.pitch, y: flight.yaw, z: 0 },
+    position: state.position,
+    rotation: { x: state.pitch, y: state.yaw, z: 0 },
   });
   if (!result.persisted) notifyStorageOnce();
   return result.state;
 }
 
 function pauseGame() {
-  if (mode !== 'playing' || blocked) return;
+  if (mode !== 'playing' || blocked || transitioning) return;
   mode = 'paused';
   flight = { ...flight, velocity: { x: 0, y: 0, z: 0 } };
   controls.setEnabled(false);
@@ -197,7 +366,12 @@ function pauseGame() {
   hud?.setBoosting(false);
   ui.hideHint();
   saveSnapshot();
-  ui.showPause({ rows: buildPlanetRows(flight.position), targetId, settings });
+  ui.showPause({
+    rows: environment === 'orbit' ? buildPlanetRows(flight.position) : [],
+    targetId: environment === 'orbit' ? targetId : null,
+    settings,
+    environment,
+  });
 }
 
 function resumeGame() {
@@ -218,6 +392,15 @@ function resumeGame() {
 }
 
 function restartRun() {
+  if (environment === 'surface' && surface) {
+    flight = createSurfaceFlightState(surface.terrain);
+    targetId = null;
+    ui.setTarget(null);
+    saveSnapshot();
+    ui.hidePause();
+    beginPlay(flight);
+    return;
+  }
   flight = createFlightState();
   targetId = null;
   ui.setTarget(null);
@@ -227,7 +410,7 @@ function restartRun() {
 }
 
 function openInfoFromPlay(planetId) {
-  if (mode !== 'playing' || blocked) return;
+  if (mode !== 'playing' || blocked || transitioning || environment !== 'orbit') return;
   blocked = true;
   infoFromPlay = true;
   flight = { ...flight, velocity: { x: 0, y: 0, z: 0 } };
@@ -252,11 +435,13 @@ function handleInfoClose() {
 }
 
 function handlePointerLockLost() {
+  if (transitioning) return;
   if (mode === 'playing' && !blocked) pauseGame();
 }
 
 function onGlobalKeyDown(event) {
   if (event.code !== 'Escape' || event.repeat) return;
+  if (transitioning) return;
   if (ui.handleEscape()) {
     event.preventDefault();
     return;
@@ -295,13 +480,60 @@ function frame(now) {
     return;
   }
 
-  if (mode === 'playing' && !blocked && flight) {
+  if (mode === 'playing' && !blocked && !transitioning && flight) {
     const input = controls.getInput(dt);
-    flight = stepFlight(flight, input, dt, COLLISION_BODIES);
+    if (environment === 'orbit') {
+      flight = stepFlight(flight, input, dt, COLLISION_BODIES);
+      ship.sync(flight);
+      if (surfaceBlocked && hasExitedTrigger(flight.position, EARTH)) surfaceBlocked = false;
+      if (
+        shouldEnterSurface({
+          mode,
+          blocked,
+          environment,
+          position: flight.position,
+          failed: surfaceBlocked,
+        })
+      ) {
+        enterSurfaceMode().catch(() => {
+          transitioning = false;
+          fadeScene(false, 0);
+          syncPlayChrome();
+        });
+        return;
+      }
+      maybeLoadEarthDetail(flight.position);
+      const speed = Math.hypot(flight.velocity.x, flight.velocity.y, flight.velocity.z);
+      const boosting = Boolean(input.boost && speed > 1);
+      ship.updateChaseCamera(world.camera, flight, dt, { boosting });
+      hud.update({
+        flight,
+        camera: world.camera,
+        viewport: { width: canvas.clientWidth, height: canvas.clientHeight },
+        boosting,
+      });
+      audio.update({
+        active: true,
+        speedRatio: Math.min(speed / LIMITS.boostSpeed, 1),
+        boosting,
+      });
+      planets.update(dt);
+      world.render();
+      autosaveAcc += dt;
+      if (autosaveAcc >= LIMITS.autosaveMs / 1000) {
+        autosaveAcc = 0;
+        saveSnapshot();
+      }
+      return;
+    }
+    flight = stepSurfaceFlight(flight, input, dt, surface.terrain.heightAt);
     ship.sync(flight);
     const speed = Math.hypot(flight.velocity.x, flight.velocity.y, flight.velocity.z);
     const boosting = Boolean(input.boost && speed > 1);
-    ship.updateChaseCamera(world.camera, flight, dt, { boosting });
+    ship.updateChaseCamera(world.camera, flight, dt, {
+      boosting,
+      groundHeightAt: surface.terrain.heightAt,
+    });
     hud.update({
       flight,
       camera: world.camera,
@@ -310,10 +542,10 @@ function frame(now) {
     });
     audio.update({
       active: true,
-      speedRatio: Math.min(speed / LIMITS.boostSpeed, 1),
+      speedRatio: Math.min(speed / SURFACE.boostSpeed, 1),
       boosting,
     });
-    planets.update(dt);
+    surface.update(dt, world.camera);
     world.render();
     autosaveAcc += dt;
     if (autosaveAcc >= LIMITS.autosaveMs / 1000) {
@@ -324,8 +556,13 @@ function frame(now) {
   }
 
   audio.update({ active: false, speedRatio: 0, boosting: false });
-  planets.update(dt * 0.35);
-  world.render();
+  if (environment === 'surface' && surface) {
+    surface.update(dt, world.camera);
+    world.render();
+  } else {
+    planets.update(dt * 0.35);
+    world.render();
+  }
 }
 
 async function boot() {
@@ -370,6 +607,7 @@ async function boot() {
     onOpenInfo: openInfoFromPlay,
     projectPlanet: planets.projectPlanet,
   });
+  applyEnvironment('orbit');
   hud.setOpacity(settings.hudOpacity);
   updateOrientation();
   ui.hideLoading();
@@ -380,6 +618,7 @@ async function boot() {
 }
 
 const actions = {
+  onOrbit: () => exitSurfaceToOrbit(),
   onNewGame: () => startNew(),
   onContinue: () => continueGame(),
   onResume: () => resumeGame(),
@@ -396,6 +635,7 @@ const actions = {
     if (settings.soundEnabled) audio.unlock();
   },
   onSelectTarget: (id) => {
+    if (environment !== 'orbit') return;
     targetId = targetId === id ? null : id;
     ui.setTarget(targetId);
     hud?.setTarget(targetId);

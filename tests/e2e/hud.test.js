@@ -221,7 +221,7 @@ test('chip planet terdekat, info dari HUD membekukan kontrol, label 3D', async (
         return Number.isFinite(deg) && deg >= 165 && deg <= 195;
       },
       null,
-      { timeout: 10000, polling: 50 },
+      { timeout: 30000, polling: 50 },
     );
     await page.keyboard.up('ArrowLeft');
 

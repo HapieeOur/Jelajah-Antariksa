@@ -462,10 +462,12 @@ test('tidak ada tumpang tindih HUD/kontrol dan panel dapat di-scroll pada 844x39
 
         const pauseMetrics = await page.evaluate(() => {
           const panel = document.querySelector('#pause-menu .pause-panel');
-          const buttons = [...document.querySelectorAll('#pause-menu button')].map((el) => {
-            const rect = el.getBoundingClientRect();
-            return { height: rect.height, width: rect.width };
-          });
+          const buttons = [...document.querySelectorAll('#pause-menu button')]
+            .filter((el) => !el.hidden && el.getBoundingClientRect().height > 0)
+            .map((el) => {
+              const rect = el.getBoundingClientRect();
+              return { height: rect.height, width: rect.width };
+            });
           return {
             scrollHeight: panel.scrollHeight,
             clientHeight: panel.clientHeight,

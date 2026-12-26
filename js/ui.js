@@ -5,6 +5,7 @@ const ACTION_KEYS = [
   'onNewGame',
   'onContinue',
   'onResume',
+  'onOrbit',
   'onRestart',
   'onBackToMenu',
   'onPause',
@@ -74,11 +75,14 @@ export function createUI(actions = {}) {
   const hudOpacityValue = byId('hud-opacity-value');
 
   const pauseMenu = byId('pause-menu');
+  const btnOrbit = byId('btn-orbit');
   const btnResume = byId('btn-resume');
   const btnRestart = byId('btn-restart');
   const btnMenu = byId('btn-menu');
   const btnSettingsPause = byId('btn-settings-pause');
   const planetList = byId('planet-list');
+  const pausePlanetsTitle = byId('pause-planets-title');
+  const pauseSurfaceNote = byId('pause-surface-note');
   const pauseButton = byId('pause-button');
 
   const infoPanel = byId('info-panel');
@@ -121,7 +125,7 @@ export function createUI(actions = {}) {
   function syncInert() {
     const top = overlayStack[overlayStack.length - 1] ?? null;
     for (const el of document.body.children) {
-      if (!el.id || el.id === 'toast') continue;
+      if (!el.id || el.id === 'toast' || el.id === 'scene-fade') continue;
       if (top && el !== top) el.setAttribute('inert', '');
       else el.removeAttribute('inert');
     }
@@ -302,9 +306,17 @@ export function createUI(actions = {}) {
     }
   }
 
-  function showPause({ rows = [], targetId = null, settings = null } = {}) {
+  function showPause({ rows = [], targetId = null, settings = null, environment = 'orbit' } = {}) {
     if (settings) setSettings(settings);
-    updatePausePlanets(rows, targetId);
+    const isSurface = environment === 'surface';
+    if (btnOrbit) btnOrbit.hidden = !isSurface;
+    if (pauseSurfaceNote) pauseSurfaceNote.hidden = !isSurface;
+    if (pausePlanetsTitle) pausePlanetsTitle.hidden = isSurface;
+    if (planetList) {
+      if (isSurface) updatePausePlanets([], null);
+      else updatePausePlanets(rows, targetId);
+      planetList.hidden = isSurface;
+    }
     openOverlay(pauseMenu, btnResume);
   }
 
@@ -463,6 +475,12 @@ export function createUI(actions = {}) {
   if (settingHudOpacity) {
     settingHudOpacity.addEventListener('input', () => {
       emitSettings({ ...currentSettings, hudOpacity: Number(settingHudOpacity.value) });
+    });
+  }
+
+  if (btnOrbit) {
+    btnOrbit.addEventListener('click', () => {
+      if (typeof handler.onOrbit === 'function') handler.onOrbit();
     });
   }
 

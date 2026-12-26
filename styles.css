@@ -88,6 +88,20 @@ button {
   touch-action: none;
 }
 
+.scene-fade {
+  position: fixed;
+  inset: 0;
+  background: #03050a;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms linear;
+  z-index: 15;
+}
+
+.scene-fade.is-opaque {
+  opacity: 1;
+}
+
 html.touch-mode,
 html.touch-mode body {
   -webkit-tap-highlight-color: transparent;
@@ -772,6 +786,13 @@ html.touch-mode label {
   font-size: 11px;
   line-height: 1.4;
   white-space: nowrap;
+}
+
+#hud[data-environment="surface"] .compass-marker,
+#hud[data-environment="surface"] #planet-labels,
+#hud[data-environment="surface"] #compass-target-label,
+#hud[data-environment="surface"] #nearest-chip {
+  display: none;
 }
 
 /* ── Touch controls ──────────────────────────────────────── */

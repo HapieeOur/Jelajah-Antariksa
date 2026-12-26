@@ -25,6 +25,7 @@
 </head>
 <body>
   <canvas id="scene" aria-label="Pemandangan luar angkasa tiga dimensi"></canvas>
+  <div id="scene-fade" class="scene-fade" aria-hidden="true"></div>
 
   <noscript>
     <div class="overlay noscript-overlay">
@@ -88,7 +89,7 @@
         <span class="axis">X</span><span id="coord-x" class="mono">6.000</span>
         <span class="axis">Y</span><span id="coord-y" class="mono">-300</span>
         <span class="axis">Z</span><span id="coord-z" class="mono">6.100</span>
-        <span class="unit">km</span>
+        <span id="coord-unit" class="unit">km</span>
       </div>
     </div>
 
@@ -150,15 +151,17 @@
         <button id="btn-settings-pause" class="btn btn-quiet" type="button">Pengaturan</button>
       </header>
       <div class="pause-actions">
+        <button id="btn-orbit" class="btn" type="button" hidden>Kembali ke Orbit</button>
         <button id="btn-resume" class="btn btn-primary" type="button">Lanjutkan</button>
         <button id="btn-restart" class="btn" type="button">Mulai Ulang Posisi</button>
         <button id="btn-menu" class="btn btn-quiet" type="button">Kembali ke Menu</button>
       </div>
+      <p id="pause-surface-note" class="panel-note" hidden>Pesawat sedang berada di atmosfer Bumi. Pilih Kembali ke Orbit untuk kembali ke luar angkasa.</p>
       <div class="ship-field">
         <span class="field-label" id="ship-label-pause">Pesawat</span>
         <div class="ship-picker" data-context="pause" role="group" aria-labelledby="ship-label-pause"></div>
       </div>
-      <h3 class="section-title">Tujuan &amp; Info Planet</h3>
+      <h3 id="pause-planets-title" class="section-title">Tujuan &amp; Info Planet</h3>
       <div id="planet-list" class="planet-list" role="list" aria-label="Daftar planet"></div>
     </div>
   </section>

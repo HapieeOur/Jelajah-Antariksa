@@ -1,4 +1,4 @@
-import { LIMITS, PLANETS, WORLD } from './config.js';
+import { LIMITS, PLANETS, SURFACE, WORLD } from './config.js';
 import {
   compassHeading,
   distance3,
@@ -37,6 +37,7 @@ export function createHud({ onOpenInfo = () => {}, projectPlanet = null } = {}) 
   const coordX = document.getElementById('coord-x');
   const coordY = document.getElementById('coord-y');
   const coordZ = document.getElementById('coord-z');
+  const coordUnit = document.getElementById('coord-unit');
   const nearestChip = document.getElementById('nearest-chip');
   const nearestName = document.getElementById('nearest-name');
   const nearestDistance = document.getElementById('nearest-distance');
@@ -106,6 +107,8 @@ export function createHud({ onOpenInfo = () => {}, projectPlanet = null } = {}) 
   let targetId = null;
   let nearestId = null;
   let lastFlight = null;
+  let environment = 'orbit';
+  if (hudEl) hudEl.dataset.environment = environment;
 
   function syncNearestMarker() {
     for (const [id, marker] of markers) {
@@ -169,6 +172,24 @@ export function createHud({ onOpenInfo = () => {}, projectPlanet = null } = {}) 
     hudEl.style.opacity = String(opacity);
   }
 
+  function setEnvironment(next) {
+    environment = next === 'surface' ? 'surface' : 'orbit';
+    if (hudEl) hudEl.dataset.environment = environment;
+    if (coordUnit) coordUnit.textContent = environment === 'surface' ? 'm' : 'km';
+    if (environment === 'surface') {
+      nearestId = null;
+      syncNearestMarker();
+      if (nearestChip) {
+        nearestChip.hidden = true;
+        nearestChip.classList.remove('is-nearest');
+      }
+      if (targetLabel) targetLabel.hidden = true;
+      for (const label of labels) label.el.hidden = true;
+    } else {
+      syncTarget();
+    }
+  }
+
   function update({ flight, camera, viewport, boosting = false } = {}) {
     if (!flight || !camera) return;
     if (!visible || !hudEl || hudEl.hidden) return;
@@ -181,19 +202,48 @@ export function createHud({ onOpenInfo = () => {}, projectPlanet = null } = {}) 
     );
     const isBoosting = Boolean(boosting) && speed > 1;
 
-    if (speedValue) speedValue.textContent = `${formatNumber(speed, 1)} km/s`;
-    if (speedBarFill) {
-      const ratio = clamp(speed / LIMITS.boostSpeed, 0, 1);
-      speedBarFill.style.width = `${(ratio * 100).toFixed(2)}%`;
-    }
-    setBoosting(isBoosting);
-
     if (coordX) coordX.textContent = formatNumber(flight.position.x, 0);
     if (coordY) coordY.textContent = formatNumber(flight.position.y, 0);
     if (coordZ) coordZ.textContent = formatNumber(flight.position.z, 0);
 
     const heading = compassHeading(flight.yaw);
     if (compassHeadingEl) compassHeadingEl.textContent = formatHeading(heading);
+
+    if (environment === 'surface') {
+      if (speedValue) speedValue.textContent = `${formatNumber(Math.round(speed * 3.6), 0)} km/j`;
+      if (speedBarFill) {
+        const ratio = clamp(speed / SURFACE.boostSpeed, 0, 1);
+        speedBarFill.style.width = `${(ratio * 100).toFixed(2)}%`;
+      }
+      setBoosting(isBoosting);
+
+      if (nearestChip) {
+        nearestChip.hidden = true;
+        nearestChip.classList.remove('is-nearest');
+      }
+      if (targetLabel) targetLabel.hidden = true;
+      for (const label of labels) label.el.hidden = true;
+
+      for (const cardinal of cardinals) {
+        const rel = normalizeDegrees(cardinal.bearing - heading);
+        const deg = formatDegrees(rel);
+        cardinal.el.style.transform = `rotate(${deg}deg) translateY(calc(-1 * var(--compass-cardinal-radius))) rotate(${formatDegrees(-deg)}deg)`;
+      }
+
+      if (pitchIndicator) {
+        const pitchNorm = clamp(finiteOrZero(flight.pitch) / LIMITS.pitchLimit, -1, 1);
+        const offset = -pitchNorm * Math.max(0, compassRadius - 8);
+        pitchIndicator.style.transform = `translateY(${offset.toFixed(1)}px)`;
+      }
+      return;
+    }
+
+    if (speedValue) speedValue.textContent = `${formatNumber(speed, 1)} km/s`;
+    if (speedBarFill) {
+      const ratio = clamp(speed / LIMITS.boostSpeed, 0, 1);
+      speedBarFill.style.width = `${(ratio * 100).toFixed(2)}%`;
+    }
+    setBoosting(isBoosting);
 
     const nearest = nearestPlanet(flight.position, PLANETS);
     nearestId = nearest ? nearest.planet.id : null;
@@ -263,6 +313,7 @@ export function createHud({ onOpenInfo = () => {}, projectPlanet = null } = {}) 
   }
 
   const handleChipClick = () => {
+    if (environment === 'surface') return;
     if (!nearestChip || nearestChip.hidden || !visible || hudEl?.hidden) return;
     if (!nearestId) return;
     onOpenInfo(nearestId);
@@ -274,6 +325,7 @@ export function createHud({ onOpenInfo = () => {}, projectPlanet = null } = {}) 
     setOpacity,
     setTarget,
     setBoosting,
+    setEnvironment,
     update,
     dispose() {
       nearestChip?.removeEventListener('click', handleChipClick);

@@ -140,7 +140,11 @@ test('localStorage tidak tersedia: toast sekali dan main tetap berjalan', async 
       assert.equal((await toast.textContent()).trim(), STORAGE_TOAST);
       assert.equal(await toast.count(), 1);
 
-      await page.waitForTimeout(5300);
+      await page.waitForFunction(
+        () => !document.getElementById('toast').classList.contains('is-visible'),
+        null,
+        { timeout: 15000, polling: 100 },
+      );
       const hiddenClass = await toast.getAttribute('class');
       assert.equal(
         hiddenClass.split(/\s+/).includes('is-visible'),

@@ -3,6 +3,8 @@
 Tanggal: 2026-12-24
 Status: disetujui (2026-12-24)
 
+Catatan: bagian pesawat prosedural dan non-tujuan "Mendarat dan berjalan di permukaan planet" pada dokumen ini digantikan oleh `docs/superpowers/specs/2026-12-25-pesawat-dan-bumi-design.md`, yang menambahkan model pesawat Quaternius (CC0) dengan fallback prosedural dan mode terbang permukaan Bumi (bukan pendaratan atau berjalan kaki).
+
 ## 1. Intent dan Alasan
 
 Jelajah Antariksa adalah game eksplorasi antariksa 3D yang berjalan langsung di browser, tanpa unduhan dan tanpa akun. Pemain mengemudikan pesawat luar angkasa dengan bebas, mendekati planet-planet Tata Surya, dan menikmati pemandangan tanpa tekanan.

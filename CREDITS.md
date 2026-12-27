@@ -41,6 +41,11 @@ Sumber tekstur detail Bumi: [Solar System Scope: Textures](https://www.solarsyst
 - **Berkas:** `omen.obj`, `omen.jpg`, `challenger.obj`, `challenger.jpg`, `striker.obj`, `striker.jpg` di `assets/ships/`.
 - **Perubahan:** tekstur diperkecil dari 2048 ke 1024 piksel dan dikompresi ulang ke JPEG kualitas 82. Geometri OBJ tidak diubah. Skala dan titik pusat disetel di mesin agar hidung menghadap sumbu +Z dan pusat benda berada di pusat kotak pembatas.
 
+## Karya prosedural dalam proyek
+
+- Lanskap permukaan Bumi (terrain, gradien langit, tekstur awan prosedural, dan kabut) dibuat secara prosedural di dalam proyek (`js/terrain.js` dan `js/surface.js`). Bentang alam ini orisinal, bukan lokasi geografis nyata, dan bukan aset pihak ketiga.
+- Pesawat prosedural cadangan dibangun di dalam proyek dari geometri Three.js dan dipakai bila addon OBJLoader atau berkas OBJ Quaternius gagal dimuat.
+
 ## Data planet
 
 - **Sumber:** [NASA NSSDC Planetary Fact Sheet (Metric)](https://nssdc.gsfc.nasa.gov/planetary/factsheet/)
